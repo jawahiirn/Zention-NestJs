@@ -46,6 +46,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.warn(`[${httpStatus}] ${responseBody.path}: ${responseBody.message}`);
     }
 
+    // Details of unexpected errors stay in the server log.
+    if (!(exception instanceof HttpException)) {
+      responseBody.message = 'Internal server error';
+      responseBody.error = 'Error';
+    }
+
     httpAdapter.reply(ctx.getResponse(), responseBody, httpStatus);
   }
 }

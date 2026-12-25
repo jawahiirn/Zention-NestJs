@@ -1,8 +1,14 @@
-import { Injectable, Inject, UnauthorizedException, ConflictException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Inject,
+  UnauthorizedException,
+  ConflictException,
+  Logger,
+} from '@nestjs/common';
 import { HashingService } from './ports/hashing.service';
 import { SignUpCommand } from './commands/sign-up.command';
 import { SignInCommand } from './commands/sign-in-command';
-import { User } from '../../users/domain/user';
+import { User } from '../../users/entities/user.entity';
 import { JwtService } from '@nestjs/jwt';
 import jwtConfig from '../infrastructure/config/jwt.config';
 import type { ConfigType } from '@nestjs/config';
@@ -11,8 +17,7 @@ import { RefreshTokenCommand } from './commands/refresh-token.command';
 import { RefreshTokenStoragePort } from './ports/refresh-token-storage.port';
 import { randomUUID } from 'node:crypto';
 import { InvalidatedRefreshTokenError } from '../infrastructure/storage/refresh-token.storage';
-import { UsersService } from '../../users/application/users.service';
-import { CreateUserCommand } from '../../users/application/commands/create-user.command';
+import { UsersService } from '../../users/users.service';
 
 @Injectable()
 export class AuthenticationService {
@@ -37,17 +42,23 @@ export class AuthenticationService {
     if (existingUser) {
       if (existingUser.isPending) {
         // ACTIVATE GHOST USER
-        const activatedUser = existingUser.activate(hashedPassword, fullName);
-        await this.usersService.update(activatedUser);
+        existingUser.password = hashedPassword;
+        if (fullName) existingUser.fullName = fullName;
+        existingUser.isActive = true;
+        existingUser.isPending = false;
+        existingUser.joinedAt = new Date();
+        await this.usersService.update(existingUser);
         return;
       }
       // REAL USER ALREADY EXISTS
       throw new ConflictException('User already exists');
     }
 
-    await this.usersService.create(
-      new CreateUserCommand(email, hashedPassword, fullName),
-    );
+    await this.usersService.create({
+      email,
+      password: hashedPassword,
+      fullName,
+    });
     this.logger.log(`User created: ${email}`);
   }
 
@@ -57,7 +68,7 @@ export class AuthenticationService {
     const user = await this.usersService.findByEmail(signInDto.email);
 
     if (!user) {
-      throw new UnauthorizedException('User not found');
+      throw new UnauthorizedException('Invalid email or password');
     }
 
     const isEqual = user.password
@@ -65,7 +76,7 @@ export class AuthenticationService {
       : false;
 
     if (!isEqual) {
-      throw new UnauthorizedException('Password does not match');
+      throw new UnauthorizedException('Invalid email or password');
     }
 
     this.logger.log(`User signed in: ${user.email}`);

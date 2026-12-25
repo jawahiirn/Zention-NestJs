@@ -1,7 +1,10 @@
-import { Module } from '@nestjs/common';
+import { Module, Global } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
+import { IdGeneratorPort } from '../common/application/ports/id-generator.port';
+import { SnowflakeIdGeneratorAdapter } from './id-generation/snowflake-id-generator.adapter';
 
+@Global()
 @Module({})
 export class CoreModule {
   static forRoot() {
@@ -17,12 +20,23 @@ export class CoreModule {
           password: process.env.DATABASE_PASSWORD,
           username: process.env.DATABASE_USER,
           database: process.env.DATABASE_NAME,
+          // Hosted databases such as Neon only accept TLS connections.
+          ssl: process.env.DATABASE_SSL === 'true',
           autoLoadEntities: true,
           synchronize: true,
         }),]
+    const providers = [
+      {
+        provide: IdGeneratorPort,
+        useClass: SnowflakeIdGeneratorAdapter,
+      },
+    ];
+
     return {
       module: CoreModule,
       imports,
+      providers,
+      exports: [IdGeneratorPort],
     };
   }
 }
