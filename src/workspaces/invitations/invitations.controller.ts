@@ -60,7 +60,7 @@ export class InvitationsController {
 
   @Get('workspaces/:workspaceId/invitations')
   @Roles(WorkspaceMemberRole.OWNER, WorkspaceMemberRole.ADMIN)
-  @UseGuards(WorkspaceRolesGuard)
+  @UseGuards(AcceptedMemberGuard, WorkspaceRolesGuard)
   async findAll(@Param('workspaceId') workspaceId: string) {
     return this.invitationsService.findWorkspaceInvitations(workspaceId);
   }

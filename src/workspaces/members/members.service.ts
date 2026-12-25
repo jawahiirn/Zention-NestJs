@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
@@ -110,11 +111,22 @@ export class MembersService {
     workspaceId: string,
     memberId: string,
     callerUserId: string,
+    allowSelf = false,
   ) {
     const [target, caller] = await Promise.all([
       this.findById(workspaceId, memberId),
-      this.findOneValid(workspaceId, callerUserId),
+      this.findOneAccepted(workspaceId, callerUserId),
     ]);
+    const isSelf = allowSelf && target.user?.id === callerUserId;
+    const isManager =
+      caller?.role === WorkspaceMemberRole.OWNER ||
+      caller?.role === WorkspaceMemberRole.ADMIN;
+
+    if (!caller || (!isManager && !isSelf)) {
+      throw new ForbiddenException(
+        'Only owners and admins can manage members',
+      );
+    }
 
     if (target.role === WorkspaceMemberRole.OWNER) {
       throw new BadRequestException(
@@ -123,6 +135,7 @@ export class MembersService {
     }
 
     if (
+      !isSelf &&
       caller.role === WorkspaceMemberRole.ADMIN &&
       target.role === WorkspaceMemberRole.ADMIN
     ) {
@@ -146,6 +159,13 @@ export class MembersService {
       callerUserId,
     );
 
+    if (role === WorkspaceMemberRole.OWNER) {
+      const caller = await this.findOneAccepted(workspaceId, callerUserId);
+      if (caller?.role !== WorkspaceMemberRole.OWNER) {
+        throw new ForbiddenException('Only an owner can grant ownership');
+      }
+    }
+
     target.role = role;
     return this.membersRepository.save(target);
   }
@@ -155,6 +175,7 @@ export class MembersService {
       workspaceId,
       memberId,
       callerUserId,
+      true, // members may remove themselves (leave)
     );
     await this.membersRepository.remove(target);
     if (target.invitation) {

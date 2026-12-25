@@ -55,7 +55,9 @@ export class WorkspacesService {
     );
 
     if (invitedEmails) {
-      for (const email of invitedEmails) {
+      // The creator is already a member; repeats would be rejected.
+      for (const email of new Set(invitedEmails)) {
+        if (email === userEmail) continue;
         await this.invitationsService.inviteMember(
           savedWorkspace.id,
           email,
