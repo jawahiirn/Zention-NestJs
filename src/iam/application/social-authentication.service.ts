@@ -1,7 +1,8 @@
 import {
   ConflictException,
-  Inject,
+  HttpException,
   Injectable,
+  Logger,
   NotFoundException,
   OnModuleInit,
   UnauthorizedException,
@@ -9,12 +10,12 @@ import {
 import { OAuth2Client } from 'google-auth-library';
 import { ConfigService } from '@nestjs/config';
 import { AuthenticationService } from './authentication.service';
-import { UsersService } from '../../users/application/users.service';
-import { CreateUserCommand } from '../../users/application/commands/create-user.command';
+import { UsersService } from '../../users/users.service';
 
 @Injectable()
 export class SocialAuthenticationService implements OnModuleInit {
   private oauth2Client: OAuth2Client;
+  private readonly logger = new Logger(SocialAuthenticationService.name);
 
   constructor(
     private readonly configService: ConfigService,
@@ -32,23 +33,30 @@ export class SocialAuthenticationService implements OnModuleInit {
     token: string,
   ): Promise<{ accessToken: string; refreshToken: string }> {
     try {
+      // Without an audience, a token issued to any Google app is accepted.
+      const audience = this.configService.get<string>('GOOGLE_CLIENT_ID');
+      if (!audience) {
+        throw new UnauthorizedException('Google login is not configured.');
+      }
       const loginTicket = await this.oauth2Client.verifyIdToken({
         idToken: token,
+        audience,
       });
       const {
         name: fullName,
         sub: googleId,
         email,
+        email_verified: emailVerified,
       } = loginTicket.getPayload() || {};
 
-      if (!googleId || !email || !fullName) {
+      if (!googleId || !email || !fullName || !emailVerified) {
         throw new UnauthorizedException(
           'Google login failed due to missing variables.',
         );
       }
 
       try {
-        const user = await this.usersService.findOne(googleId);
+        const user = await this.usersService.findByGoogleId(googleId);
         return this.authService.generateTokens(user);
       } catch (err) {
         if (err instanceof NotFoundException) {
@@ -57,15 +65,25 @@ export class SocialAuthenticationService implements OnModuleInit {
 
           if (existingUser) {
             // MERGE GOOGLE ACCOUNT
-            const claimedUser = existingUser.claimSocial(googleId, fullName);
-            await this.usersService.update(claimedUser);
-            return this.authService.generateTokens(claimedUser);
+            // Password sign-up never verifies the email, so someone else may
+            // have set this password. Google has proven ownership: drop it.
+            existingUser.password = null;
+            existingUser.googleId = googleId;
+            if (fullName) existingUser.fullName = fullName;
+            existingUser.isActive = true;
+            existingUser.isPending = false;
+            await this.usersService.update(existingUser);
+            return this.authService.generateTokens(existingUser);
           }
 
           // BRAND NEW USER
-          const newUser = await this.usersService.create(
-            new CreateUserCommand(email, null, fullName, googleId, false, true),
-          );
+          const newUser = await this.usersService.create({
+            email,
+            fullName,
+            googleId,
+            isPending: false,
+            isActive: true,
+          });
           return this.authService.generateTokens(newUser);
         }
         throw err;
@@ -74,9 +92,15 @@ export class SocialAuthenticationService implements OnModuleInit {
       const pgUniqueViolationErrorCode = '23505';
       if (err.code === pgUniqueViolationErrorCode) {
         throw new ConflictException();
-      } else {
-        throw new UnauthorizedException(err.message);
       }
+      if (err instanceof HttpException) {
+        throw err;
+      }
+      // Library errors can echo the token, so log only the part before it.
+      this.logger.warn(
+        `Google sign-in failed: ${String(err.message).split(':')[0]}`,
+      );
+      throw new UnauthorizedException('Google sign-in failed');
     }
   }
 }
