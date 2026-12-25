@@ -68,7 +68,7 @@ export class AuthenticationService {
     const user = await this.usersService.findByEmail(signInDto.email);
 
     if (!user) {
-      throw new UnauthorizedException('User not found');
+      throw new UnauthorizedException('Invalid email or password');
     }
 
     const isEqual = user.password
@@ -76,7 +76,7 @@ export class AuthenticationService {
       : false;
 
     if (!isEqual) {
-      throw new UnauthorizedException('Password does not match');
+      throw new UnauthorizedException('Invalid email or password');
     }
 
     this.logger.log(`User signed in: ${user.email}`);
