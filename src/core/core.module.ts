@@ -20,6 +20,8 @@ export class CoreModule {
           password: process.env.DATABASE_PASSWORD,
           username: process.env.DATABASE_USER,
           database: process.env.DATABASE_NAME,
+          // Hosted databases such as Neon only accept TLS connections.
+          ssl: process.env.DATABASE_SSL === 'true',
           autoLoadEntities: true,
           synchronize: true,
         }),]

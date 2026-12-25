@@ -10,6 +10,7 @@ export const dataSourceOptions: DataSourceOptions = {
   password: process.env.DATABASE_PASSWORD,
   username: process.env.DATABASE_USER,
   database: process.env.DATABASE_NAME,
+  ssl: process.env.DATABASE_SSL === 'true',
   entities: [__dirname + '/../src/**/*.entity{.ts,.js}'],
   synchronize: false,
 };

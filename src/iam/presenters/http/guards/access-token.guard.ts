@@ -35,6 +35,11 @@ export class AccessTokenGuard implements CanActivate {
         this.jwtConfiguration,
       );
 
+      // Refresh tokens share the signing secret; they are not access tokens.
+      if (payload.refreshTokenId) {
+        throw new UnauthorizedException();
+      }
+
       const isSuspended = await this.refreshTokenStorage.isSuspended(
         payload.sub,
       );
