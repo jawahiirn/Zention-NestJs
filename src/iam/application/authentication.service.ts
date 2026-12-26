@@ -3,6 +3,7 @@ import {
   Inject,
   UnauthorizedException,
   ConflictException,
+  ForbiddenException,
   Logger,
 } from '@nestjs/common';
 import { HashingService } from './ports/hashing.service';
@@ -18,6 +19,11 @@ import { RefreshTokenStoragePort } from './ports/refresh-token-storage.port';
 import { randomUUID } from 'node:crypto';
 import { InvalidatedRefreshTokenError } from '../infrastructure/storage/refresh-token.storage';
 import { UsersService } from '../../users/users.service';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { InvitationEntity } from '../../workspaces/invitations/entities/invitation.entity';
+import { InvitationStatus } from '../../workspaces/enums/invitation-status.enum';
+import { isInviteTokenValid } from '../../workspaces/invitations/invite-token';
 
 @Injectable()
 export class AuthenticationService {
@@ -31,35 +37,59 @@ export class AuthenticationService {
     private readonly jwtConfiguration: ConfigType<typeof jwtConfig>,
     @Inject(RefreshTokenStoragePort)
     private readonly refreshTokenIdsStorage: RefreshTokenStoragePort,
+    @InjectRepository(InvitationEntity)
+    private readonly invitationsRepository: Repository<InvitationEntity>,
   ) {}
 
   async signUp(signUpDto: SignUpCommand): Promise<void> {
-    const { email, password, fullName } = signUpDto;
+    const { email, password, fullName, inviteToken } = signUpDto;
     const hashedPassword = await this.hashingService.hash(password);
 
     const existingUser = await this.usersService.findByEmail(email);
 
     if (existingUser) {
-      if (existingUser.isPending) {
-        // ACTIVATE GHOST USER
-        existingUser.password = hashedPassword;
-        if (fullName) existingUser.fullName = fullName;
-        existingUser.isActive = true;
-        existingUser.isPending = false;
-        existingUser.joinedAt = new Date();
-        await this.usersService.update(existingUser);
-        return;
+      // Only an invited account that nobody has set up yet can be claimed.
+      // isPending cannot tell: older sign-ups still have it set.
+      if (existingUser.password || existingUser.googleId) {
+        throw new ConflictException('User already exists');
       }
-      // REAL USER ALREADY EXISTS
-      throw new ConflictException('User already exists');
+      await this.assertMayClaim(email, inviteToken);
+
+      // ACTIVATE GHOST USER
+      existingUser.password = hashedPassword;
+      if (fullName) existingUser.fullName = fullName;
+      existingUser.isActive = true;
+      existingUser.isPending = false;
+      existingUser.joinedAt = new Date();
+      await this.usersService.update(existingUser);
+      return;
     }
 
-    await this.usersService.create({
-      email,
-      password: hashedPassword,
-      fullName,
-    });
+    await this.usersService.create(
+      { email, password: hashedPassword, fullName },
+      false,
+    );
     this.logger.log(`User created: ${email}`);
+  }
+
+  private async assertMayClaim(email: string, inviteToken?: string) {
+    const open = await this.invitationsRepository.find({
+      where: {
+        email,
+        status: InvitationStatus.PENDING,
+        workspace: { isActive: true },
+      },
+    });
+    // With every invitation revoked or declined there is nothing to protect,
+    // and the address must not stay locked forever.
+    if (
+      open.length > 0 &&
+      !open.some((invitation) => isInviteTokenValid(invitation, inviteToken))
+    ) {
+      throw new ForbiddenException(
+        'A valid invite link is required to set up this account',
+      );
+    }
   }
 
   async signIn(
