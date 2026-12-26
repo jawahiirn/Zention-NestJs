@@ -13,6 +13,7 @@ import { User } from '../../users/entities/user.entity';
 import { UsersService } from '../../users/users.service';
 import { MembersService } from '../members/members.service';
 import { WorkspaceMemberRole } from '../enums/workspace-roles.enum';
+import { createInviteToken, isInviteTokenValid } from './invite-token';
 
 const ROLE_RANK: Record<WorkspaceMemberRole, number> = {
   [WorkspaceMemberRole.GUEST]: 0,
@@ -36,6 +37,7 @@ export class InvitationsService {
     status: InvitationStatus,
     userId: string,
     userEmail: string,
+    token?: string,
   ) {
     const invitation = await this.invitationsRepository.findOne({
       where: { id: invitationId, workspace: { id: workspaceId } },
@@ -91,6 +93,13 @@ export class InvitationsService {
 
     if (status === InvitationStatus.ACCEPTED) {
       const user = await this.usersService.findByEmail(invitation.email);
+      // Password sign-up does not prove who owns an email, so it also needs
+      // the link. Google sign-in does prove it.
+      if (!user?.googleId && !isInviteTokenValid(invitation, token)) {
+        throw new ForbiddenException(
+          'A valid invite link is required to accept this invitation',
+        );
+      }
       if (user) {
         user.isPending = false;
         await this.usersService.update(user);
@@ -98,6 +107,9 @@ export class InvitationsService {
     }
 
     invitation.status = status;
+    // The link is single use.
+    invitation.tokenHash = null;
+    invitation.tokenExpiresAt = null;
     return this.invitationsRepository.save(invitation);
   }
 
@@ -135,11 +147,13 @@ export class InvitationsService {
       user = await this.usersService.create({ email }, true);
     }
 
+    const { token, ...storedToken } = createInviteToken();
     const invitation = await this.createInvitation(
       { email, workspaceId },
       inviterUserId,
       InvitationStatus.PENDING,
       role,
+      storedToken,
     );
 
     await this.membersService.addMemberByUserId(
@@ -149,7 +163,58 @@ export class InvitationsService {
       invitation.id,
     );
 
-    return invitation;
+    // The only time the token is readable: the inviter sends it on.
+    return Object.assign(invitation, { token });
+  }
+
+  /* A new link for an open invitation. The previous one stops working. */
+  async createInviteLink(
+    workspaceId: string,
+    invitationId: string,
+    callerUserId: string,
+  ) {
+    const invitation = await this.invitationsRepository.findOne({
+      where: { id: invitationId, workspace: { id: workspaceId } },
+      relations: ['workspace', 'invitedBy'],
+    });
+    if (!invitation || !invitation.workspace.isActive) {
+      throw new NotFoundException('Invitation not found');
+    }
+    if (invitation.status !== InvitationStatus.PENDING) {
+      throw new ForbiddenException('This invitation can no longer be changed');
+    }
+
+    const caller = await this.membersService.findOneAccepted(
+      workspaceId,
+      callerUserId,
+    );
+    const user = await this.usersService.findByEmail(invitation.email);
+    // The membership role, which may have been raised since the invite.
+    const invited =
+      user &&
+      (await this.membersService
+        .findOneValid(workspaceId, user.id)
+        .catch(() => null));
+    const role = invited?.role ?? invitation.role ?? WorkspaceMemberRole.MEMBER;
+
+    // Holding the link can mean holding the account, so the same role limits
+    // as inviting apply.
+    if (
+      !caller ||
+      caller.role === WorkspaceMemberRole.GUEST ||
+      ROLE_RANK[role] > ROLE_RANK[caller.role] ||
+      (invitation.invitedBy?.id !== callerUserId &&
+        ROLE_RANK[caller.role] < ROLE_RANK[WorkspaceMemberRole.ADMIN])
+    ) {
+      throw new ForbiddenException(
+        'You are not authorized or do not have sufficient permissions.',
+      );
+    }
+
+    const { token, ...storedToken } = createInviteToken();
+    Object.assign(invitation, storedToken);
+    await this.invitationsRepository.save(invitation);
+    return Object.assign(invitation, { token });
   }
 
   createInvitation(
@@ -157,6 +222,7 @@ export class InvitationsService {
     inviterUserId: string,
     status: InvitationStatus = InvitationStatus.PENDING,
     role?: WorkspaceMemberRole,
+    storedToken?: Pick<InvitationEntity, 'tokenHash' | 'tokenExpiresAt'>,
   ) {
     const { email, workspaceId } = createInvitationDto;
     const invitation = this.invitationsRepository.create({
@@ -165,6 +231,7 @@ export class InvitationsService {
       invitedBy: { id: inviterUserId } as User,
       status,
       role: role ?? null,
+      ...storedToken,
     });
     return this.invitationsRepository.save(invitation);
   }
