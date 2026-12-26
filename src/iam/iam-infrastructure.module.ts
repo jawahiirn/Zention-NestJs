@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { InvitationEntity } from '../workspaces/invitations/entities/invitation.entity';
 import { HashingService } from './application/ports/hashing.service';
 import { BcryptService } from './infrastructure/repositories/bcrypt.service';
 import { AuthenticationController } from './presenters/http/authentication.controller';
@@ -18,6 +20,7 @@ import { RefreshTokenIdsStorage } from './infrastructure/storage/refresh-token.s
 @Module({
   imports: [
     UsersModule,
+    TypeOrmModule.forFeature([InvitationEntity]),
     JwtModule.registerAsync(jwtConfig.asProvider()),
     ConfigModule.forFeature(jwtConfig),
   ],
