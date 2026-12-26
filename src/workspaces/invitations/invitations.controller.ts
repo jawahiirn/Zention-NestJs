@@ -55,6 +55,21 @@ export class InvitationsController {
       updateInvitationDto.status,
       userId,
       email,
+      updateInvitationDto.token,
+    );
+  }
+
+  @Post('workspaces/:workspaceId/invitations/:invitationId/link')
+  @UseGuards(AcceptedMemberGuard)
+  async createLink(
+    @Param('workspaceId') workspaceId: string,
+    @Param('invitationId') invitationId: string,
+    @ActiveUser('sub') userId: string,
+  ) {
+    return this.invitationsService.createInviteLink(
+      workspaceId,
+      invitationId,
+      userId,
     );
   }
 

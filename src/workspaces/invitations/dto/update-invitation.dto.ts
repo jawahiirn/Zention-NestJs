@@ -1,5 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsNotEmpty } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { InvitationStatus } from '../../enums/invitation-status.enum';
 
 export class UpdateInvitationDto {
@@ -7,4 +13,11 @@ export class UpdateInvitationDto {
   @IsEnum(InvitationStatus)
   @IsNotEmpty()
   status: InvitationStatus;
+
+  /** From the invite link. Needed to accept unless signed up with Google. */
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  token?: string;
 }
