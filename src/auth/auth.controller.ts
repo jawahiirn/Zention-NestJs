@@ -1,20 +1,30 @@
-import { Body, Controller, HttpCode, Post } from "@nestjs/common";
+import { Body, Controller, HttpCode, Post, Req, Res } from "@nestjs/common";
+import type { Request, Response } from "express";
 import { ApiError } from "../http/api-error.js";
 import { publicUser, UsersService } from "../users/users.service.js";
+import { setTokenCookies } from "./cookies.js";
+import { deviceName } from "./device-name.js";
 import { Google } from "./google.js";
+import { SessionsService } from "./sessions.service.js";
 
 @Controller("v1/auth")
 export class AuthController {
   constructor(
     private readonly google: Google,
     private readonly users: UsersService,
+    private readonly sessions: SessionsService,
   ) {}
 
   @Post("google")
   @HttpCode(200)
-  async signIn(@Body() body: { idToken?: unknown } | undefined) {
+  async signIn(
+    @Body() body: { idToken?: unknown } | undefined,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     if (typeof body?.idToken !== "string") throw new ApiError("invalid_request", "idToken is missing.");
     const user = await this.users.fromGoogle(await this.google.check(body.idToken));
+    setTokenCookies(response, await this.sessions.start(user.id, deviceName(request.headers["user-agent"])));
     return { user: publicUser(user) };
   }
 }
