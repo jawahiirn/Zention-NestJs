@@ -1,5 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
 import request, { type Response } from "supertest";
+import { APP_ORIGIN } from "./app.js";
 import { googleToken } from "./google.js";
 
 /** Keeps cookies between requests, like one browser on one device. Ignores their paths. */
@@ -9,11 +10,13 @@ export class Browser {
   constructor(
     private readonly app: INestApplication,
     private readonly userAgent = "Mozilla/5.0 (Windows NT 10.0) Chrome/140.0 Safari/537.36",
+    private readonly origin = APP_ORIGIN,
   ) {}
 
   async send(method: "get" | "post" | "delete", path: string, body?: object): Promise<Response> {
     const response = await request(this.app.getHttpServer())
       [method](path)
+      .set("Origin", this.origin)
       .set("User-Agent", this.userAgent)
       .set("Cookie", [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "))
       .send(body);
