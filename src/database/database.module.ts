@@ -2,9 +2,10 @@ import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { CONFIG, type Config } from "../config.js";
 import { CreateUsers1767000000000 } from "./migrations/1767000000000-create-users.js";
+import { CreateSessions1767000100000 } from "./migrations/1767000100000-create-sessions.js";
 
 /** New migrations go at the end. Never change one that is in `main`. */
-export const migrations = [CreateUsers1767000000000];
+export const migrations = [CreateUsers1767000000000, CreateSessions1767000100000];
 
 @Module({
   imports: [
