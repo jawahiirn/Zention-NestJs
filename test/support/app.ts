@@ -18,7 +18,11 @@ export async function startApp(change = (module: TestingModuleBuilder) => module
   await client.query(`CREATE DATABASE ${name}`);
   await client.end();
 
-  const config: Config = { databaseUrl: `${server}/${name}`, googleClientId: "zention-test" };
+  const config: Config = {
+    databaseUrl: `${server}/${name}`,
+    googleClientId: "zention-test",
+    authSecret: "only-for-tests-only-for-tests-only-for-tests",
+  };
   const module = await change(
     Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(CONFIG).useValue(config)
