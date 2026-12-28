@@ -2,8 +2,13 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import type { NextFunction, Request, Response } from "express";
 import { ErrorFilter } from "./error.filter.js";
 
-/** What holds for every request. Used by the server and by the tests. */
-export function configureApp(app: NestExpressApplication) {
+/**
+ * What holds for every request. Used by the server and by the tests.
+ * `proxies` is how many servers of ours a request passes first. Each adds the address it saw, so
+ * this decides whose address is limited. Too high, and people can make one up.
+ */
+export function configureApp(app: NestExpressApplication, proxies = 0) {
+  app.set("trust proxy", proxies);
   app.disable("x-powered-by");
   app.disable("etag");
   app.useGlobalFilters(new ErrorFilter());

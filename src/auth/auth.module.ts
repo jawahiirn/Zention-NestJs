@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
+import { ThrottlerModule } from "@nestjs/throttler";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { User } from "../users/user.entity.js";
 import { UsersService } from "../users/users.service.js";
@@ -12,7 +13,14 @@ import { Session } from "./session.entity.js";
 import { SessionsService } from "./sessions.service.js";
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User, Session])],
+  imports: [
+    TypeOrmModule.forFeature([User, Session]),
+    // Counted in memory, which is enough while there is one server.
+    ThrottlerModule.forRoot({
+      throttlers: [{ limit: 10, ttl: 60_000 }],
+      errorMessage: "Too many attempts. Please wait a minute.",
+    }),
+  ],
   controllers: [AuthController, MeController],
   providers: [
     Google,
