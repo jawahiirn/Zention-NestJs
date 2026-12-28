@@ -1,4 +1,4 @@
-import type { CookieOptions, Response } from "express";
+import type { CookieOptions, Request, Response } from "express";
 import { SESSION_DAYS, type Tokens } from "./sessions.service.js";
 
 export const ACCESS_COOKIE = "zention_access";
@@ -15,4 +15,10 @@ export function setTokenCookies(response: Response, tokens: Tokens) {
   const maxAge = SESSION_DAYS * 24 * 60 * 60 * 1000;
   response.cookie(ACCESS_COOKIE, tokens.access, { ...access, maxAge });
   response.cookie(REFRESH_COOKIE, tokens.refresh, { ...refresh, maxAge });
+}
+
+/** Our tokens use only characters that need no decoding. */
+export function readCookie(request: Request, name: string): string | undefined {
+  const pair = request.headers.cookie?.split(/; */).find((part) => part.startsWith(`${name}=`));
+  return pair?.slice(name.length + 1) || undefined;
 }
