@@ -65,6 +65,27 @@ test("a device stays signed in for 90 days after its last use, and no longer", a
   expect((await renew(browser)).body.error.code).toBe("signed_out");
 });
 
+test("an old token that comes back ends that session, and only that one", async () => {
+  const [laptop, phone] = [await signedIn(), await signedIn()];
+  const thief = new Browser(app);
+  thief.cookies.set("zention_refresh", laptop.cookies.get("zention_refresh")!);
+  await renew(laptop);
+  await renew(laptop);
+  expect((await renew(thief)).body.error.code).toBe("signed_out");
+  expect((await renew(laptop)).body.error.code).toBe("signed_out");
+  expect((await renew(phone)).status).toBe(204);
+});
+
+test("a thief who renews first is found out when the owner returns", async () => {
+  const laptop = await signedIn();
+  const thief = new Browser(app);
+  thief.cookies.set("zention_refresh", laptop.cookies.get("zention_refresh")!);
+  await renew(thief);
+  await renew(thief);
+  expect((await renew(laptop)).status).toBe(401);
+  expect((await renew(thief)).status).toBe(401);
+});
+
 test("no token, or one that was never given out, is signed out", async () => {
   const browser = new Browser(app);
   for (const token of ["", "nonsense", "00000000-0000-4000-8000-000000000000.abc"]) {

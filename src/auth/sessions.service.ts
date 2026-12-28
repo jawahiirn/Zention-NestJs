@@ -53,7 +53,12 @@ export class SessionsService {
     const session = await db.findOne(Session, { where: { id }, lock: { mode: "pessimistic_write" } });
     if (!session || session.expiresAt <= new Date()) return null;
     const used = hash(token);
-    if (used !== session.refreshHash && used !== session.previousRefreshHash) return null;
+    if (used !== session.refreshHash && used !== session.previousRefreshHash) {
+      // An older token came back, so there are two holders and one of them copied it. We cannot
+      // tell which, so this session ends for both. The person's other devices stay signed in.
+      await db.delete(Session, id);
+      return null;
+    }
     const refresh = `${id}.${derive(this.refreshKey, token)}`;
     await db.update(Session, id, {
       refreshHash: hash(refresh),
