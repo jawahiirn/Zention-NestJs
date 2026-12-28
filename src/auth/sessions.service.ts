@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { LessThan, Repository, type EntityManager } from "typeorm";
+import { LessThan, MoreThan, Not, Repository, type EntityManager } from "typeorm";
 import { CONFIG, type Config } from "../config.js";
 import { ApiError } from "../http/api-error.js";
-import { AccessTokens } from "./access-tokens.js";
+import { AccessTokens, type Caller } from "./access-tokens.js";
 import { derive, hash, keyFor, randomText } from "./secrets.js";
 import { Session } from "./session.entity.js";
 
@@ -54,6 +54,43 @@ export class SessionsService {
     if (id) await this.sessions.delete(id);
   }
 
+  /** The person's signed-in devices, the last used one first. */
+  async list(caller: Caller) {
+    await this.mustBeOpen(caller);
+    const sessions = await this.sessions.find({
+      where: { userId: caller.userId, expiresAt: MoreThan(new Date()) },
+      order: { lastUsedAt: "DESC" },
+    });
+    return sessions.map(({ id, device, createdAt, lastUsedAt }) => ({
+      id,
+      device,
+      createdAt,
+      lastUsedAt,
+      current: id === caller.sessionId,
+    }));
+  }
+
+  async end(caller: Caller, id: string) {
+    await this.mustBeOpen(caller);
+    // Someone else's session is "not found" too, so ids cannot be probed.
+    const { affected } = isSessionId(id) ? await this.sessions.delete({ id, userId: caller.userId }) : { affected: 0 };
+    if (!affected) throw new ApiError("not_found", "That device is not signed in.");
+  }
+
+  async endOthers(caller: Caller) {
+    await this.mustBeOpen(caller);
+    await this.sessions.delete({ userId: caller.userId, id: Not(caller.sessionId) });
+  }
+
+  /**
+   * An access token works for up to 10 minutes after its session ended. That is accepted elsewhere,
+   * but not here: a device that was thrown out must not throw out the others.
+   */
+  private async mustBeOpen({ userId, sessionId }: Caller) {
+    const open = await this.sessions.existsBy({ id: sessionId, userId, expiresAt: MoreThan(new Date()) });
+    if (!open) throw new ApiError("signed_out", "Please sign in.");
+  }
+
   private async replace(db: EntityManager, id: string, token: string) {
     // The lock makes requests for the same session wait for each other.
     const session = await db.findOne(Session, { where: { id }, lock: { mode: "pessimistic_write" } });
@@ -76,7 +113,12 @@ export class SessionsService {
   }
 }
 
+const isSessionId = (text = "") => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(text);
+
 /** A refresh token is the session's id, a dot, and the secret. */
-const sessionIdOf = (token: string) => /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.[\w-]+$/.exec(token)?.[1];
+function sessionIdOf(token: string) {
+  const id = token.split(".")[0];
+  return isSessionId(id) ? id : undefined;
+}
 
 const sessionEnd = () => new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
