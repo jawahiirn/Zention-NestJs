@@ -2,6 +2,8 @@
 
 **At the start of a session, read `docs/README.md`, `docs/next.md` and `docs/api/contract.md` in the app's repository** (`jawahiirn/Zention`, on this computer at `D:\Projects\Build\nextjs\zention`). The project's plans, decisions and list of parts live there. Do not copy them here.
 
+**Those documents are "the brain".** When the owner says "check brain", or wants something added to it, follow "The brain" and "Updating the brain" in `D:\Projects\Build\nextjs\zention\CLAUDE.md` at once, before answering.
+
 ## Work in tiny parts
 
 The owner reviews all code and wants each review to be quick.
@@ -21,7 +23,7 @@ Update the app's documents too, on a branch there. Its `CLAUDE.md` says what goe
 
 - This is an ordinary NestJS app, organised by what the server needs. **Do not copy the module structure of the app**, and share no code with it.
 - The contract is the only thing the two share. Do not change it without the owner.
-- The old backend, `D:\Projects\Build\nestjs\Zention`, is for copying useful parts from: Google sign-in, workspaces, roles, invitations. Not its passwords, tokens or guest role. Do not change it.
+- The old backend, `D:\Projects\Build\nestjs\Zention`, is for copying useful parts from: Google sign-in, workspaces, roles, invitations. Not its passwords, guest role or token code: that keeps one refresh token per person, so signing in on a phone signs out the laptop. Do not change it.
 - Never print or commit secrets.
 - Ask before creating online services, merging, or deleting anything for good.
 
