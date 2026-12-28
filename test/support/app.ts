@@ -9,6 +9,8 @@ import { CONFIG, type Config } from "../../src/config.js";
 import { configureApp } from "../../src/http/configure-app.js";
 import { testGoogleKeys } from "./google.js";
 
+export const APP_ORIGIN = "https://zention.test";
+
 /** The whole app on an empty database of its own. `change` can replace parts of it. */
 export async function startApp(change = (module: TestingModuleBuilder) => module): Promise<NestExpressApplication> {
   const server = inject("postgresUrl");
@@ -22,6 +24,7 @@ export async function startApp(change = (module: TestingModuleBuilder) => module
     databaseUrl: `${server}/${name}`,
     googleClientId: "zention-test",
     authSecret: "only-for-tests-only-for-tests-only-for-tests",
+    appOrigin: APP_ORIGIN,
   };
   const module = await change(
     Test.createTestingModule({ imports: [AppModule] })
