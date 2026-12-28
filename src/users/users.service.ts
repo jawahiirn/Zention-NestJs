@@ -14,6 +14,10 @@ export class UsersService {
     await this.users.upsert(person, ["googleId"]);
     return this.users.findOneByOrFail({ googleId: person.googleId });
   }
+
+  find(id: string): Promise<User | null> {
+    return this.users.findOneBy({ id });
+  }
 }
 
 /** What the contract shows of a person. */

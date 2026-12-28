@@ -2,6 +2,7 @@ import { Body, Controller, HttpCode, Post, Req, Res } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { ApiError } from "../http/api-error.js";
 import { publicUser, UsersService } from "../users/users.service.js";
+import { Public } from "./auth.guard.js";
 import { setTokenCookies } from "./cookies.js";
 import { deviceName } from "./device-name.js";
 import { Google } from "./google.js";
@@ -15,6 +16,7 @@ export class AuthController {
     private readonly sessions: SessionsService,
   ) {}
 
+  @Public()
   @Post("google")
   @HttpCode(200)
   async signIn(
