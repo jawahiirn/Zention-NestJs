@@ -6,6 +6,8 @@ Needs Node 24 and pnpm.
 
 ```
 pnpm install
+cp .env.example .env
+pnpm db     # in a second terminal: a Postgres for development
 pnpm dev
 ```
 

@@ -1,0 +1,25 @@
+import { Module } from "@nestjs/common";
+import { TypeOrmModule } from "@nestjs/typeorm";
+import { CONFIG, type Config } from "../config.js";
+import { CreateUsers1767000000000 } from "./migrations/1767000000000-create-users.js";
+
+/** New migrations go at the end. Never change one that is in `main`. */
+export const migrations = [CreateUsers1767000000000];
+
+@Module({
+  imports: [
+    TypeOrmModule.forRootAsync({
+      inject: [CONFIG],
+      useFactory: (config: Config) => ({
+        type: "postgres",
+        url: config.databaseUrl,
+        autoLoadEntities: true,
+        // Tables change only through migrations, which run when the server starts.
+        synchronize: false,
+        migrations,
+        migrationsRun: true,
+      }),
+    }),
+  ],
+})
+export class DatabaseModule {}
