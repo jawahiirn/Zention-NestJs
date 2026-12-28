@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { ApiError } from "../http/api-error.js";
 import { publicUser, UsersService } from "../users/users.service.js";
 import { Public } from "./auth.guard.js";
-import { setTokenCookies } from "./cookies.js";
+import { readCookie, REFRESH_COOKIE, setTokenCookies } from "./cookies.js";
 import { deviceName } from "./device-name.js";
 import { Google } from "./google.js";
 import { SessionsService } from "./sessions.service.js";
@@ -28,5 +28,12 @@ export class AuthController {
     const user = await this.users.fromGoogle(await this.google.check(body.idToken));
     setTokenCookies(response, await this.sessions.start(user.id, deviceName(request.headers["user-agent"])));
     return { user: publicUser(user) };
+  }
+
+  @Public()
+  @Post("refresh")
+  @HttpCode(204)
+  async refresh(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    setTokenCookies(response, await this.sessions.renew(readCookie(request, REFRESH_COOKIE)));
   }
 }
