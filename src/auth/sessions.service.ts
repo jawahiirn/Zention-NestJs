@@ -48,6 +48,12 @@ export class SessionsService {
     return { access: await this.accessTokens.issue(renewed.caller), refresh: renewed.refresh };
   }
 
+  /** Ends the session a refresh token belongs to. An old token will do: that would end it anyway. */
+  async signOut(token: string | undefined) {
+    const id = token && sessionIdOf(token);
+    if (id) await this.sessions.delete(id);
+  }
+
   private async replace(db: EntityManager, id: string, token: string) {
     // The lock makes requests for the same session wait for each other.
     const session = await db.findOne(Session, { where: { id }, lock: { mode: "pessimistic_write" } });

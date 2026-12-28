@@ -17,6 +17,11 @@ export function setTokenCookies(response: Response, tokens: Tokens) {
   response.cookie(REFRESH_COOKIE, tokens.refresh, { ...refresh, maxAge });
 }
 
+export function clearTokenCookies(response: Response) {
+  response.clearCookie(ACCESS_COOKIE, access);
+  response.clearCookie(REFRESH_COOKIE, refresh);
+}
+
 /** Our tokens use only characters that need no decoding. */
 export function readCookie(request: Request, name: string): string | undefined {
   const pair = request.headers.cookie?.split(/; */).find((part) => part.startsWith(`${name}=`));

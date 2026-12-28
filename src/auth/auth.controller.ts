@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { ApiError } from "../http/api-error.js";
 import { publicUser, UsersService } from "../users/users.service.js";
 import { Public } from "./auth.guard.js";
-import { readCookie, REFRESH_COOKIE, setTokenCookies } from "./cookies.js";
+import { clearTokenCookies, readCookie, REFRESH_COOKIE, setTokenCookies } from "./cookies.js";
 import { deviceName } from "./device-name.js";
 import { Google } from "./google.js";
 import { SessionsService } from "./sessions.service.js";
@@ -34,6 +34,21 @@ export class AuthController {
   @Post("refresh")
   @HttpCode(204)
   async refresh(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
-    setTokenCookies(response, await this.sessions.renew(readCookie(request, REFRESH_COOKIE)));
+    try {
+      setTokenCookies(response, await this.sessions.renew(readCookie(request, REFRESH_COOKIE)));
+    } catch (error) {
+      // Only when the session is really over. After a crash the device keeps its tokens.
+      if (error instanceof ApiError) clearTokenCookies(response);
+      throw error;
+    }
+  }
+
+  /** Works with an expired access token too, so it asks only for the refresh token. */
+  @Public()
+  @Post("sign-out")
+  @HttpCode(204)
+  async signOut(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    await this.sessions.signOut(readCookie(request, REFRESH_COOKIE));
+    clearTokenCookies(response);
   }
 }
