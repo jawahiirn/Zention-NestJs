@@ -1,11 +1,12 @@
 import type { INestApplication } from "@nestjs/common";
 import request, { type Response } from "supertest";
-import { APP_ORIGIN } from "./app.js";
+import { APP_ORIGIN, randomAddress } from "./app.js";
 import { googleToken } from "./google.js";
 
 /** Keeps cookies between requests, like one browser on one device. Ignores their paths. */
 export class Browser {
   readonly cookies = new Map<string, string>();
+  address = randomAddress();
 
   constructor(
     private readonly app: INestApplication,
@@ -17,6 +18,7 @@ export class Browser {
     const response = await request(this.app.getHttpServer())
       [method](path)
       .set("Origin", this.origin)
+      .set("X-Forwarded-For", this.address)
       .set("User-Agent", this.userAgent)
       .set("Cookie", [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "))
       .send(body);

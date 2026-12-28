@@ -1,4 +1,5 @@
-import { Body, Controller, HttpCode, Post, Req, Res } from "@nestjs/common";
+import { Body, Controller, HttpCode, Post, Req, Res, UseGuards } from "@nestjs/common";
+import { ThrottlerGuard } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 import { ApiError } from "../http/api-error.js";
 import { publicUser, UsersService } from "../users/users.service.js";
@@ -17,6 +18,7 @@ export class AuthController {
   ) {}
 
   @Public()
+  @UseGuards(ThrottlerGuard)
   @Post("google")
   @HttpCode(200)
   async signIn(

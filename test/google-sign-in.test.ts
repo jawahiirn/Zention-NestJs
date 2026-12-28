@@ -2,7 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import { generateKeyPair } from "jose";
 import request from "supertest";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { APP_ORIGIN, startApp } from "./support/app.js";
+import { APP_ORIGIN, randomAddress, startApp } from "./support/app.js";
 import { googleToken } from "./support/google.js";
 
 let app: INestApplication;
@@ -10,7 +10,11 @@ beforeAll(async () => void (app = await startApp()));
 afterAll(() => app?.close());
 
 const signIn = (idToken: unknown) => 
-  request(app.getHttpServer()).post("/v1/auth/google").set("Origin", APP_ORIGIN).send({ idToken });
+  request(app.getHttpServer())
+    .post("/v1/auth/google")
+    .set("Origin", APP_ORIGIN)
+    .set("X-Forwarded-For", randomAddress())
+    .send({ idToken });
 
 test("the first sign-in creates the account, the next one finds it", async () => {
   const first = await signIn(await googleToken()).expect(200);
