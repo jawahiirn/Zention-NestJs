@@ -30,8 +30,8 @@ export class Browser {
     return response;
   }
 
-  async signIn(googleId = "google-ada") {
-    return this.send("post", "/v1/auth/google", { idToken: await googleToken({ sub: googleId }) });
+  async signIn(googleId = "google-ada", email = "ada@example.com") {
+    return this.send("post", "/v1/auth/google", { idToken: await googleToken({ sub: googleId, email }) });
   }
 }
 

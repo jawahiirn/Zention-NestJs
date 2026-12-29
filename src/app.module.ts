@@ -5,9 +5,10 @@ import { ConfigModule } from "./config.js";
 import { DatabaseModule } from "./database/database.module.js";
 import { HealthController } from "./health/health.controller.js";
 import { OriginGuard } from "./http/origin.guard.js";
+import { WorkspacesModule } from "./workspaces/workspaces.module.js";
 
 @Module({
-  imports: [ConfigModule, DatabaseModule, AuthModule],
+  imports: [ConfigModule, DatabaseModule, AuthModule, WorkspacesModule],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: OriginGuard }],
 })
