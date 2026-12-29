@@ -1,0 +1,23 @@
+import { Body, Controller, Post } from "@nestjs/common";
+import { z } from "zod";
+import type { Caller } from "../auth/access-tokens.js";
+import { CurrentCaller } from "../auth/auth.guard.js";
+import { parse, text } from "../http/parse.js";
+import { publicWorkspace } from "./workspace.entity.js";
+import { WorkspacesService } from "./workspaces.service.js";
+
+const create = z.object({
+  name: text(100),
+  icon: text(100).nullable().optional(),
+  iconColor: text(100).nullable().optional(),
+});
+
+@Controller("v1/workspaces")
+export class WorkspacesController {
+  constructor(private readonly workspaces: WorkspacesService) {}
+
+  @Post()
+  async create(@CurrentCaller() caller: Caller, @Body() body: unknown) {
+    return { workspace: publicWorkspace(await this.workspaces.create(caller.userId, parse(create, body))) };
+  }
+}

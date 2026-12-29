@@ -4,6 +4,7 @@ import { ThrottlerModule } from "@nestjs/throttler";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { User } from "../users/user.entity.js";
 import { UsersService } from "../users/users.service.js";
+import { WorkspacesModule } from "../workspaces/workspaces.module.js";
 import { AccessTokens } from "./access-tokens.js";
 import { AuthController } from "./auth.controller.js";
 import { AuthGuard } from "./auth.guard.js";
@@ -15,6 +16,7 @@ import { SessionsService } from "./sessions.service.js";
 @Module({
   imports: [
     TypeOrmModule.forFeature([User, Session]),
+    WorkspacesModule,
     // Counted in memory, which is enough while there is one server.
     ThrottlerModule.forRoot({
       throttlers: [{ limit: 10, ttl: 60_000 }],
