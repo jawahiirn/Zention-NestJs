@@ -13,7 +13,7 @@ export interface Change {
 }
 
 /** Names with a meaning of their own. They are ignored, and the other fields still count. */
-const isReserved = (name: string) => name.startsWith("_") || ["id", "constructor", "prototype"].includes(name);
+export const isReserved = (name: string) => name.startsWith("_") || ["id", "constructor", "prototype"].includes(name);
 
 /**
  * The one conflict rule (section 4.3 of the contract): for each field the higher stamp wins, and
