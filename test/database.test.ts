@@ -41,6 +41,10 @@ test("the tables fit the entities, and deleting a person ends their sessions", a
   expect(await sessions.count()).toBe(0);
 });
 
+test("every character can be stored", async () => {
+  expect(await db.query("SHOW server_encoding")).toEqual([{ server_encoding: "UTF8" }]);
+});
+
 test("a missing setting is named", () => {
   expect(() => loadConfig({})).toThrow("DATABASE_URL is not set");
 });
