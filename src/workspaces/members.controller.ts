@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch } from "@nestjs/common";
 import { z } from "zod";
 import type { Caller } from "../auth/access-tokens.js";
 import { CurrentCaller } from "../auth/auth.guard.js";
@@ -28,5 +28,11 @@ export class MembersController {
     @Body() body: unknown,
   ) {
     return publicMember(await this.members.changeRole(caller.userId, ws, id, parse(change, body).role));
+  }
+
+  @Delete(":id")
+  @HttpCode(204)
+  async remove(@CurrentCaller() caller: Caller, @Param("ws") ws: string, @Param("id") id: string) {
+    await this.members.remove(caller.userId, ws, id);
   }
 }

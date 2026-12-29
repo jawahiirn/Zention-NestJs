@@ -27,6 +27,19 @@ export class MembersService {
     });
   }
 
+  /** Removes someone, or lets people leave by themselves, whatever their role. */
+  remove(userId: string, workspaceId: string, memberId: string): Promise<void> {
+    return inLockedWorkspace(this.db, workspaceId, userId, async (db, caller) => {
+      if (memberId !== caller.id) needRole(caller, "ADMIN");
+      const target = await this.find(db, workspaceId, memberId);
+      if (outranks(target.role, caller.role)) {
+        throw new ApiError("not_allowed", "Nobody can remove someone with a role higher than their own.");
+      }
+      await this.keepAnOwner(db, target);
+      await db.delete(Member, target.id);
+    });
+  }
+
   private async find(db: EntityManager, workspaceId: string, id: string): Promise<Member> {
     const member = isUuid(id) && (await db.findOne(Member, { where: { id, workspaceId }, relations: { user: true } }));
     if (!member) throw new ApiError("not_found", "This person is not a member.");
