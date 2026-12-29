@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { EntityManager, MoreThan } from "typeorm";
 import { ApiError } from "../http/api-error.js";
+import { isUuid } from "../http/parse.js";
 import { inLockedWorkspace, memberOf, needRole, outranks } from "./access.js";
 import { Invitation, INVITATION_DAYS } from "./invitation.entity.js";
 import { Member, type Role } from "./member.entity.js";
@@ -39,5 +40,13 @@ export class InvitationsService {
       relations: { invitedBy: true },
       order: { expiresAt: "ASC" },
     });
+  }
+
+  async withdraw(userId: string, workspaceId: string, id: string) {
+    const caller = await memberOf(this.db, workspaceId, userId);
+    const invitation = isUuid(id) && (await this.db.findOneBy(Invitation, { id, workspaceId }));
+    if (!invitation) throw new ApiError("not_found", "This invitation is no longer open.");
+    if (invitation.invitedById !== userId) needRole(caller, "ADMIN");
+    await this.db.delete(Invitation, id);
   }
 }

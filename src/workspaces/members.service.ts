@@ -3,6 +3,7 @@ import { EntityManager } from "typeorm";
 import { ApiError } from "../http/api-error.js";
 import { isUuid } from "../http/parse.js";
 import { inLockedWorkspace, memberOf, needRole, outranks } from "./access.js";
+import { Invitation } from "./invitation.entity.js";
 import { Member, type Role } from "./member.entity.js";
 
 @Injectable()
@@ -37,6 +38,8 @@ export class MembersService {
       }
       await this.keepAnOwner(db, target);
       await db.delete(Member, target.id);
+      // Someone who was removed must not come back through an invitation they sent to themselves.
+      if (target.id !== caller.id) await db.delete(Invitation, { workspaceId, invitedById: target.userId });
     });
   }
 

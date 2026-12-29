@@ -64,6 +64,28 @@ test("an invitation ends after 7 days, and the person can then be invited again"
   expect((await invite(owner, path)).status).toBe(201);
 });
 
+test("the inviter, owners and admins can withdraw it, others cannot", async () => {
+  const { path } = await team();
+  const withdraw = async (who: Person, id: string) => (await who.send("delete", `${path}/invitations/${id}`)).status;
+  const byMember = (await invite(member, path, "a@example.com")).body.id;
+  const byOwner = (await invite(owner, path, "b@example.com")).body.id;
+  expect(await withdraw(stranger, byMember)).toBe(403);
+  expect(await withdraw(member, byOwner)).toBe(403);
+  expect(await withdraw(member, byMember)).toBe(204);
+  expect(await withdraw(admin, byOwner)).toBe(204);
+  expect(await withdraw(admin, byOwner)).toBe(404);
+});
+
+test("removing someone also ends the invitations they sent; leaving does not", async () => {
+  const { path, idOf } = await team();
+  await invite(member, path, "a@example.com");
+  await invite(admin, path, "b@example.com");
+  await owner.send("delete", `${path}/members/${await idOf(member)}`);
+  await admin.send("delete", `${path}/members/${await idOf(admin)}`);
+  const left = (await owner.send("get", `${path}/invitations`)).body;
+  expect(left.map((one: { email: string }) => one.email)).toEqual(["b@example.com"]);
+});
+
 test("refuses something that is not an email, and an unknown role", async () => {
   const { path } = await team();
   expect((await invite(owner, path, "nobody")).status).toBe(400);

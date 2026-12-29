@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Post } from "@nestjs/common";
 import { z } from "zod";
 import type { Caller } from "../auth/access-tokens.js";
 import { CurrentCaller } from "../auth/auth.guard.js";
@@ -22,5 +22,11 @@ export class InvitationsController {
   async send(@CurrentCaller() caller: Caller, @Param("ws") ws: string, @Body() body: unknown) {
     const { email, role } = parse(send, body);
     return publicInvitation(await this.invitations.send(caller.userId, ws, email, role));
+  }
+
+  @Delete(":id")
+  @HttpCode(204)
+  async withdraw(@CurrentCaller() caller: Caller, @Param("ws") ws: string, @Param("id") id: string) {
+    await this.invitations.withdraw(caller.userId, ws, id);
   }
 }
