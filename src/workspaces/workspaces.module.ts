@@ -6,13 +6,14 @@ import { InvitationsService } from "./invitations.service.js";
 import { Member } from "./member.entity.js";
 import { MembersController } from "./members.controller.js";
 import { MembersService } from "./members.service.js";
+import { MyInvitationsController } from "./my-invitations.controller.js";
 import { Workspace } from "./workspace.entity.js";
 import { WorkspacesController } from "./workspaces.controller.js";
 import { WorkspacesService } from "./workspaces.service.js";
 
 @Module({
   imports: [TypeOrmModule.forFeature([Workspace, Member, Invitation])],
-  controllers: [WorkspacesController, MembersController, InvitationsController],
+  controllers: [WorkspacesController, MembersController, InvitationsController, MyInvitationsController],
   providers: [WorkspacesService, MembersService, InvitationsService],
   exports: [WorkspacesService],
 })
