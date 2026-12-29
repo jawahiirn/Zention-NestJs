@@ -14,7 +14,7 @@ export class Browser {
     private readonly origin = APP_ORIGIN,
   ) {}
 
-  async send(method: "get" | "post" | "delete", path: string, body?: object): Promise<Response> {
+  async send(method: "get" | "post" | "patch" | "delete", path: string, body?: object): Promise<Response> {
     const response = await request(this.app.getHttpServer())
       [method](path)
       .set("Origin", this.origin)

@@ -2,7 +2,8 @@ import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from "t
 import { User } from "../users/user.entity.js";
 import { Workspace } from "./workspace.entity.js";
 
-export type Role = "MEMBER" | "ADMIN" | "OWNER";
+export const ROLES = ["MEMBER", "ADMIN", "OWNER"] as const;
+export type Role = (typeof ROLES)[number];
 
 /** One person in one workspace. Someone who is only invited has no row here. */
 @Entity("members")

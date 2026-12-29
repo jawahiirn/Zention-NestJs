@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { EntityManager } from "typeorm";
+import { memberOf, needRole } from "./access.js";
 import { Member } from "./member.entity.js";
 import { publicWorkspace, Workspace } from "./workspace.entity.js";
 
@@ -16,6 +17,12 @@ export class WorkspacesService {
       await db.insert(Member, { workspaceId: workspace.id, userId, role: "OWNER" });
       return workspace as Workspace;
     });
+  }
+
+  async change(userId: string, id: string, fields: Partial<WorkspaceFields>): Promise<Workspace> {
+    needRole(await memberOf(this.db, id, userId), "ADMIN");
+    if (Object.keys(fields).length) await this.db.update(Workspace, id, fields);
+    return this.db.findOneByOrFail(Workspace, { id });
   }
 
   /** The workspaces of one person, in the order they joined, for `GET /v1/me`. */
