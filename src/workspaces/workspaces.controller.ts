@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from "@nestjs/common";
+import { Body, Controller, Param, Patch, Post } from "@nestjs/common";
 import { z } from "zod";
 import type { Caller } from "../auth/access-tokens.js";
 import { CurrentCaller } from "../auth/auth.guard.js";
@@ -11,6 +11,7 @@ const create = z.object({
   icon: text(100).nullable().optional(),
   iconColor: text(100).nullable().optional(),
 });
+const change = create.partial();
 
 @Controller("v1/workspaces")
 export class WorkspacesController {
@@ -19,5 +20,10 @@ export class WorkspacesController {
   @Post()
   async create(@CurrentCaller() caller: Caller, @Body() body: unknown) {
     return { workspace: publicWorkspace(await this.workspaces.create(caller.userId, parse(create, body))) };
+  }
+
+  @Patch(":ws")
+  async change(@CurrentCaller() caller: Caller, @Param("ws") id: string, @Body() body: unknown) {
+    return { workspace: publicWorkspace(await this.workspaces.change(caller.userId, id, parse(change, body))) };
   }
 }

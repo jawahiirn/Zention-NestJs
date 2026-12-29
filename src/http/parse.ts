@@ -11,3 +11,5 @@ export function parse<T>(schema: z.ZodType<T>, body: unknown): T {
 /** Postgres cannot store the zero character, so it is refused here. */
 export const text = (max: number) =>
   z.string().trim().min(1).max(max).refine((value) => !value.includes("\0"), "Not allowed in text");
+
+export const isUuid = (value: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
