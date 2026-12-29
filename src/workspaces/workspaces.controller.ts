@@ -28,6 +28,12 @@ export class WorkspacesController {
     return { workspace: publicWorkspace(await this.workspaces.change(caller.userId, id, parse(change, body))) };
   }
 
+  @Post(":ws/restore")
+  @HttpCode(200)
+  async restore(@CurrentCaller() caller: Caller, @Param("ws") id: string) {
+    return { workspace: publicWorkspace(await this.workspaces.restore(caller.userId, id)) };
+  }
+
   @Delete(":ws")
   @HttpCode(204)
   async delete(@CurrentCaller() caller: Caller, @Param("ws") id: string, @Body() body: unknown) {
