@@ -1,0 +1,42 @@
+import { Injectable } from "@nestjs/common";
+import { EntityManager } from "typeorm";
+import { ApiError } from "../http/api-error.js";
+import { isUuid } from "../http/parse.js";
+import { inLockedWorkspace, memberOf, needRole, outranks } from "./access.js";
+import { Member, type Role } from "./member.entity.js";
+
+@Injectable()
+export class MembersService {
+  constructor(private readonly db: EntityManager) {}
+
+  async list(userId: string, workspaceId: string): Promise<Member[]> {
+    await memberOf(this.db, workspaceId, userId);
+    return this.db.find(Member, { where: { workspaceId }, relations: { user: true }, order: { joinedAt: "ASC" } });
+  }
+
+  changeRole(userId: string, workspaceId: string, memberId: string, role: Role): Promise<Member> {
+    return inLockedWorkspace(this.db, workspaceId, userId, async (db, caller) => {
+      needRole(caller, "ADMIN");
+      const target = await this.find(db, workspaceId, memberId);
+      if (outranks(target.role, caller.role) || outranks(role, caller.role)) {
+        throw new ApiError("not_allowed", "Nobody can change or give a role higher than their own.");
+      }
+      if (role !== "OWNER") await this.keepAnOwner(db, target);
+      await db.update(Member, target.id, { role });
+      return { ...target, role };
+    });
+  }
+
+  private async find(db: EntityManager, workspaceId: string, id: string): Promise<Member> {
+    const member = isUuid(id) && (await db.findOne(Member, { where: { id, workspaceId }, relations: { user: true } }));
+    if (!member) throw new ApiError("not_found", "This person is not a member.");
+    return member;
+  }
+
+  /** Refuses to take away the last owner. Only safe while the workspace is locked. */
+  private async keepAnOwner(db: EntityManager, { role, workspaceId }: Member) {
+    if (role === "OWNER" && (await db.countBy(Member, { workspaceId, role: "OWNER" })) === 1) {
+      throw new ApiError("conflict", "A workspace needs an owner. Make someone else an owner first.");
+    }
+  }
+}

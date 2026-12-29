@@ -2,6 +2,7 @@ import type { EntityManager } from "typeorm";
 import { ApiError } from "../http/api-error.js";
 import { isUuid } from "../http/parse.js";
 import { Member, ROLES, type Role } from "./member.entity.js";
+import { Workspace } from "./workspace.entity.js";
 
 /**
  * The check every request about a workspace must pass. The answer is the same whether the
@@ -11,6 +12,24 @@ export async function memberOf(db: EntityManager, workspaceId: string, userId: s
   const member = isUuid(workspaceId) && (await db.findOneBy(Member, { workspaceId, userId }));
   if (!member) throw new ApiError("not_a_member", "You are not a member of this workspace.");
   return member;
+}
+
+/**
+ * For every change to who belongs to a workspace. Such changes wait for each other, so each one
+ * sees the roles as they really are.
+ */
+export function inLockedWorkspace<T>(
+  db: EntityManager,
+  workspaceId: string,
+  userId: string,
+  work: (db: EntityManager, caller: Member) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (db) => {
+    await memberOf(db, workspaceId, userId);
+    await db.findOne(Workspace, { where: { id: workspaceId }, lock: { mode: "pessimistic_write" } });
+    // Asked again: it may have changed while waiting for the lock.
+    return work(db, await memberOf(db, workspaceId, userId));
+  });
 }
 
 export const outranks = (one: Role, other: Role) => ROLES.indexOf(one) > ROLES.indexOf(other);
