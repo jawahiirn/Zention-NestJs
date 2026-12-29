@@ -1,4 +1,4 @@
-import { Column, Entity, PrimaryGeneratedColumn } from "typeorm";
+import { Column, Entity, IsNull, PrimaryGeneratedColumn } from "typeorm";
 
 @Entity("workspaces")
 export class Workspace {
@@ -16,7 +16,14 @@ export class Workspace {
 
   @Column({ type: "timestamptz", name: "created_at", default: () => "now()" })
   createdAt!: Date;
+
+  /** Set when it was deleted. Nothing inside is touched, so it can be brought back. */
+  @Column({ type: "timestamptz", name: "deleted_at", nullable: true })
+  deletedAt!: Date | null;
 }
+
+/** For every query that starts from a member or an invitation: skips deleted workspaces. */
+export const notDeleted = { deletedAt: IsNull() };
 
 /** What the contract shows of a workspace. */
 export const publicWorkspace = ({ id, name, icon, iconColor }: Workspace) => ({ id, name, icon, iconColor });

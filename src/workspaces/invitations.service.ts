@@ -6,7 +6,7 @@ import { isUuid } from "../http/parse.js";
 import { inLockedWorkspace, memberOf, needRole, outranks } from "./access.js";
 import { Invitation, INVITATION_DAYS } from "./invitation.entity.js";
 import { Member, type Role } from "./member.entity.js";
-import { Workspace } from "./workspace.entity.js";
+import { notDeleted, Workspace } from "./workspace.entity.js";
 
 @Injectable()
 export class InvitationsService {
@@ -55,7 +55,7 @@ export class InvitationsService {
   /** The open invitations sent to this person's address. */
   async listFor(userId: string): Promise<Invitation[]> {
     return this.db.find(Invitation, {
-      where: { email: await this.emailOf(userId), expiresAt: MoreThan(new Date()) },
+      where: { email: await this.emailOf(userId), expiresAt: MoreThan(new Date()), workspace: notDeleted },
       relations: { invitedBy: true, workspace: true },
       order: { expiresAt: "ASC" },
     });
@@ -88,7 +88,8 @@ export class InvitationsService {
   /** An invitation for someone else is "not found" too, so ids cannot be probed. */
   private async findFor(db: EntityManager, userId: string, id: string): Promise<Invitation> {
     const email = await this.emailOf(userId);
-    const invitation = isUuid(id) && (await db.findOneBy(Invitation, { id, email, expiresAt: MoreThan(new Date()) }));
+    const open = { id, email, expiresAt: MoreThan(new Date()), workspace: notDeleted };
+    const invitation = isUuid(id) && (await db.findOneBy(Invitation, open));
     if (!invitation) throw noLongerOpen();
     return invitation;
   }

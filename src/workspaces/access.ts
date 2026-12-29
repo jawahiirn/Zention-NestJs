@@ -2,14 +2,14 @@ import type { EntityManager } from "typeorm";
 import { ApiError } from "../http/api-error.js";
 import { isUuid } from "../http/parse.js";
 import { Member, ROLES, type Role } from "./member.entity.js";
-import { Workspace } from "./workspace.entity.js";
+import { notDeleted, Workspace } from "./workspace.entity.js";
 
 /**
  * The check every request about a workspace must pass. The answer is the same whether the
  * workspace exists or not, so ids cannot be probed.
  */
 export async function memberOf(db: EntityManager, workspaceId: string, userId: string): Promise<Member> {
-  const member = isUuid(workspaceId) && (await db.findOneBy(Member, { workspaceId, userId }));
+  const member = isUuid(workspaceId) && (await db.findOneBy(Member, { workspaceId, userId, workspace: notDeleted }));
   if (!member) throw new ApiError("not_a_member", "You are not a member of this workspace.");
   return member;
 }
