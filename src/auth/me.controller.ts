@@ -23,6 +23,11 @@ export class MeController {
     return { user: publicUser(user), workspaces: await this.workspaces.listFor(user.id) };
   }
 
+  @Get("deleted-workspaces")
+  listDeleted(@CurrentCaller() caller: Caller) {
+    return this.workspaces.listDeleted(caller.userId);
+  }
+
   @Get("sessions")
   async list(@CurrentCaller() caller: Caller) {
     return { sessions: await this.sessions.list(caller) };

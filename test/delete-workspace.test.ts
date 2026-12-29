@@ -1,5 +1,4 @@
 import type { INestApplication } from "@nestjs/common";
-import { DataSource } from "typeorm";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { startApp } from "./support/app.js";
 import { person, workspaceWith, type Person } from "./support/workspace.js";
@@ -52,7 +51,7 @@ test("a deleted workspace is closed to everyone, and nothing in it is lost", asy
   expect((await guest.send("get", "/v1/me/invitations")).body).toEqual([]);
   expect((await accept()).status).toBe(404);
 
-  await app.get(DataSource).query("UPDATE workspaces SET deleted_at = NULL WHERE id = $1", [id]);
+  expect((await owner.send("post", `${path}/restore`)).status).toBe(200);
   expect(await listed(admin, id)).toBe(true);
   expect((await accept()).status).toBe(200);
 });
