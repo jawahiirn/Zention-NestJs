@@ -15,9 +15,11 @@ declare module "vitest" {
 export default async function setup(project: TestProject) {
   const port = await freePort();
   const databaseDir = await mkdtemp(join(tmpdir(), "zention-api-test-"));
+  // Like a hosted Postgres. On Windows the default cannot store every character.
+  const initdbFlags = ["--encoding=UTF8", "--locale=C"];
   // Without this, Windows leaves a process behind when the database stops.
   const postgresFlags = ["-c", "io_method=sync"];
-  const db = new EmbeddedPostgres({ databaseDir, port, persistent: false, onLog: () => {}, postgresFlags });
+  const db = new EmbeddedPostgres({ databaseDir, port, persistent: false, onLog: () => {}, initdbFlags, postgresFlags });
   await db.initialise();
   await db.start();
   project.provide("postgresUrl", `postgres://postgres:password@localhost:${port}`);
