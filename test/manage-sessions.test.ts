@@ -28,6 +28,25 @@ test("lists the person's own devices, and says which one is asking", async () =>
   ]);
 });
 
+test("signing in again on one device replaces its session, and leaves the others alone", async () => {
+  const [laptop, phone] = [await signedIn("again"), await signedIn("again", ANDROID)];
+  const before = await sessionsOf(laptop);
+  await laptop.signIn("again");
+  const after = await sessionsOf(laptop);
+  expect(after.map((session: { device: string }) => session.device)).toEqual(["Chrome on Windows", "Chrome on Android"]);
+  expect(after[0].id).not.toBe(before.find((session: { current: boolean }) => session.current).id);
+  expect(await renewStatus(phone)).toBe(204);
+
+  await laptop.signIn("another-person");
+  expect(await sessionsOf(phone)).toHaveLength(1);
+});
+
+test("a refused sign-in keeps the session this device has", async () => {
+  const laptop = await signedIn("refused");
+  expect((await laptop.send("post", "/v1/auth/google", { idToken: "nonsense" })).status).toBe(401);
+  expect(await renewStatus(laptop)).toBe(204);
+});
+
 test("ends one other device, which then cannot renew or end others", async () => {
   const [laptop, phone] = [await signedIn("end"), await signedIn("end", ANDROID)];
   const other = (await sessionsOf(laptop)).find((session: { current: boolean }) => !session.current);

@@ -28,7 +28,10 @@ export class AuthController {
   ) {
     if (typeof body?.idToken !== "string") throw new ApiError("invalid_request", "idToken is missing.");
     const user = await this.users.fromGoogle(await this.google.check(body.idToken));
-    setTokenCookies(response, await this.sessions.start(user.id, deviceName(request.headers["user-agent"])));
+    const tokens = await this.sessions.start(user.id, deviceName(request.headers["user-agent"]));
+    // The session this browser had is replaced. Left open, one device would be listed twice.
+    await this.sessions.signOut(readCookie(request, REFRESH_COOKIE));
+    setTokenCookies(response, tokens);
     return { user: publicUser(user) };
   }
 
