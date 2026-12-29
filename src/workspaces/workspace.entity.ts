@@ -20,6 +20,10 @@ export class Workspace {
   /** Set when it was deleted. Nothing inside is touched, so it can be brought back. */
   @Column({ type: "timestamptz", name: "deleted_at", nullable: true })
   deletedAt!: Date | null;
+
+  /** The highest position given to a changed row. Raised only while the workspace is locked. */
+  @Column({ type: "bigint", name: "last_position", default: 0, transformer: { to: (value) => value, from: Number } })
+  lastPosition!: number;
 }
 
 /** For every query that starts from a member or an invitation: skips deleted workspaces. */

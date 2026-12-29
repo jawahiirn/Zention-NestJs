@@ -6,6 +6,7 @@ import { CreateSessions1767000100000 } from "./migrations/1767000100000-create-s
 import { CreateWorkspaces1767000200000 } from "./migrations/1767000200000-create-workspaces.js";
 import { CreateInvitations1767000300000 } from "./migrations/1767000300000-create-invitations.js";
 import { AddWorkspaceDeletedAt1767000400000 } from "./migrations/1767000400000-add-workspace-deleted-at.js";
+import { CreateRows1767000500000 } from "./migrations/1767000500000-create-rows.js";
 
 /** New migrations go at the end. Never change one that is in `main`. */
 export const migrations = [
@@ -14,6 +15,7 @@ export const migrations = [
   CreateWorkspaces1767000200000,
   CreateInvitations1767000300000,
   AddWorkspaceDeletedAt1767000400000,
+  CreateRows1767000500000,
 ];
 
 @Module({
