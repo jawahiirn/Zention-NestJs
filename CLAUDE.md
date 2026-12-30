@@ -2,6 +2,8 @@
 
 **At the start of a session, read `docs/README.md`, `docs/next.md` and `docs/api/contract.md` in the app's repository** (`jawahiirn/Zention`, on this computer at `D:\Projects\Build\nextjs\zention`). The project's plans, decisions and list of parts live there. Do not copy them here.
 
+**Those documents are "the brain".** When the owner says "check brain", or wants something added to it, follow "The brain" and "Updating the brain" in `D:\Projects\Build\nextjs\zention\CLAUDE.md` at once, before answering.
+
 ## Work in tiny parts
 
 The owner reviews all code and wants each review to be quick.
