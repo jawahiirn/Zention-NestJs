@@ -12,6 +12,7 @@ import { Google, googleKeys } from "./google.js";
 import { MeController } from "./me.controller.js";
 import { Session } from "./session.entity.js";
 import { SessionsService } from "./sessions.service.js";
+import { SocketTickets } from "./socket-tickets.js";
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { SessionsService } from "./sessions.service.js";
     UsersService,
     AccessTokens,
     SessionsService,
+    SocketTickets,
     { provide: APP_GUARD, useClass: AuthGuard },
   ],
 })

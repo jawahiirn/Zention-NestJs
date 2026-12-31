@@ -7,6 +7,7 @@ import { ApiError } from "../http/api-error.js";
 import { AccessTokens, type Caller } from "./access-tokens.js";
 import { derive, hash, keyFor, randomText } from "./secrets.js";
 import { Session } from "./session.entity.js";
+import { SocketTickets } from "./socket-tickets.js";
 
 export const SESSION_DAYS = 90;
 
@@ -23,6 +24,7 @@ export class SessionsService {
     @Inject(CONFIG) config: Config,
     @InjectRepository(Session) private readonly sessions: Repository<Session>,
     private readonly accessTokens: AccessTokens,
+    private readonly socketTickets: SocketTickets,
   ) {
     this.refreshKey = keyFor(config.authSecret, "refresh token");
   }
@@ -80,6 +82,12 @@ export class SessionsService {
   async endOthers(caller: Caller) {
     await this.mustBeOpen(caller);
     await this.sessions.delete({ userId: caller.userId, id: Not(caller.sessionId) });
+  }
+
+  /** Only a session that has not ended gets a ticket for the live connection. */
+  async ticketFor(caller: Caller) {
+    await this.mustBeOpen(caller);
+    return this.socketTickets.issue(caller);
   }
 
   /**
