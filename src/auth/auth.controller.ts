@@ -3,7 +3,8 @@ import { ThrottlerGuard } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 import { ApiError } from "../http/api-error.js";
 import { publicUser, UsersService } from "../users/users.service.js";
-import { Public } from "./auth.guard.js";
+import type { Caller } from "./access-tokens.js";
+import { CurrentCaller, Public } from "./auth.guard.js";
 import { clearTokenCookies, readCookie, REFRESH_COOKIE, setTokenCookies } from "./cookies.js";
 import { deviceName } from "./device-name.js";
 import { Google } from "./google.js";
@@ -46,6 +47,12 @@ export class AuthController {
       if (error instanceof ApiError) clearTokenCookies(response);
       throw error;
     }
+  }
+
+  @Post("socket-ticket")
+  @HttpCode(200)
+  socketTicket(@CurrentCaller() caller: Caller) {
+    return this.sessions.ticketFor(caller);
   }
 
   /** Works with an expired access token too, so it asks only for the refresh token. */
