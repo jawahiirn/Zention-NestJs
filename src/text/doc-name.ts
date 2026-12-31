@@ -8,3 +8,9 @@ export function docName(name: string) {
     ? { workspaceId, collection, key }
     : null;
 }
+
+/** `{workspace}/_changes`: a document with no content, where devices hear that rows changed. */
+export function changesOf(name: string) {
+  const [workspaceId = "", last, ...more] = name.split("/");
+  return !more.length && last === "_changes" && isUuid(workspaceId) ? workspaceId : null;
+}

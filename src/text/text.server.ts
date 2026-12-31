@@ -5,6 +5,7 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { applyUpdate, encodeStateAsUpdate } from "yjs";
+import { changesOf } from "./doc-name.js";
 import { TextService } from "./text.service.js";
 
 /** The most one document may hold (section 5 of the contract). */
@@ -19,8 +20,14 @@ export class TextServer implements OnApplicationBootstrap, OnModuleDestroy {
 
   private readonly hocuspocus = new Hocuspocus({
     quiet: true,
-    onAuthenticate: ({ token, documentName }) => this.text.open(token, documentName),
+    onAuthenticate: async ({ token, documentName, connectionConfig }) => {
+      const caller = await this.text.open(token, documentName);
+      // Only we speak there, so nothing a device writes to it is kept.
+      if (changesOf(documentName)) connectionConfig.readOnly = true;
+      return caller;
+    },
     onLoadDocument: async ({ document, documentName }) => {
+      if (changesOf(documentName)) return;
       const state = await this.text.load(documentName);
       if (state) applyUpdate(document, state);
       this.sizes.set(document, state?.length ?? 0);
@@ -33,7 +40,9 @@ export class TextServer implements OnApplicationBootstrap, OnModuleDestroy {
       this.sizes.set(document, size);
     },
     // Called while Hocuspocus holds the document's save lock.
-    onStoreDocument: ({ document }) => this.save(document),
+    onStoreDocument: async ({ document }) => {
+      if (!changesOf(document.name)) await this.save(document);
+    },
     /**
      * A device asks `{ type: "store", id }` once it has sent its changes, and is answered
      * `{ type: "stored", id }` when they are in the database. Messages are handled in the order
@@ -41,7 +50,7 @@ export class TextServer implements OnApplicationBootstrap, OnModuleDestroy {
      */
     onStateless: async ({ connection, document, payload }) => {
       const id = storeRequest(payload);
-      if (id === null) return;
+      if (id === null || changesOf(document.name)) return;
       await document.saveMutex.runExclusive(() => this.save(document));
       connection.sendStateless(JSON.stringify({ type: "stored", id }));
     },
@@ -51,6 +60,11 @@ export class TextServer implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly http: HttpAdapterHost,
     private readonly text: TextService,
   ) {}
+
+  /** Devices that are listening pull the rows. */
+  rowsChanged(workspaceId: string) {
+    this.hocuspocus.documents.get(`${workspaceId}/_changes`)?.broadcastStateless("changed");
+  }
 
   onApplicationBootstrap() {
     const server = this.http.httpAdapter.getHttpServer() as Server;

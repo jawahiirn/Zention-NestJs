@@ -43,16 +43,18 @@ function open(name: string, token: string, url = address) {
   const document = new Doc();
   const socket = new HocuspocusProviderWebsocket({ url, WebSocketPolyfill: WebSocket, maxAttempts: 1 });
   const answers: unknown[] = [];
+  const heard: string[] = [];
   let refused = "";
   const provider = new HocuspocusProvider({
     name, document, token, websocketProvider: socket,
-    onStateless: ({ payload }) => void answers.push(JSON.parse(payload)),
+    onStateless: ({ payload }) => void (payload.startsWith("{") ? answers.push(JSON.parse(payload)) : heard.push(payload)),
     onAuthenticationFailed: ({ reason }) => (refused = reason),
   });
   provider.attach();
   const close = () => { provider.destroy(); socket.destroy(); };
   opened.push(close);
   return {
+    heard,
     close,
     text: () => document.getText("content"),
     refused: () => vi.waitUntil(() => refused, { timeout: 5000 }),
@@ -103,6 +105,22 @@ test("a document holds at most 5 MB", async () => {
   const phone = open(name, await ticketOf(ada));
   await phone.synced();
   expect(phone.text().length).toBe(3 * 2 ** 20);
+});
+
+test("listening devices hear when rows change, members only", async () => {
+  const [workspace, , key] = (await page()).split("/");
+  const phone = open(`${workspace}/_changes`, await ticketOf(ada));
+  await phone.synced();
+  const push = (at: string) =>
+    ada.send("post", `/v1/workspaces/${workspace}/sync/push`, {
+      ops: [{ opId: "2", collection: "notes.items", key, at, fields: { title: "B" } }],
+    });
+  await push("0mjr3k2a1-0001-aaaaaaaa");
+  await vi.waitFor(() => expect(phone.heard).toEqual(["changed"]));
+  await push("0mjr3k2a1-0001-aaaaaaaa"); // changes nothing
+  await push("0mjr3k2a1-0002-aaaaaaaa");
+  await vi.waitFor(() => expect(phone.heard).toEqual(["changed", "changed"]));
+  expect(await open(`${workspace}/_changes`, await ticketOf(eve)).refused()).toBe("not_a_member");
 });
 
 test("text is saved when the server stops", async () => {

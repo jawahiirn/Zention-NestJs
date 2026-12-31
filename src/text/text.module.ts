@@ -8,5 +8,6 @@ import { TextService } from "./text.service.js";
 @Module({
   imports: [AuthModule, TypeOrmModule.forFeature([StoredDoc])],
   providers: [TextService, TextServer],
+  exports: [TextServer],
 })
 export class TextModule {}
