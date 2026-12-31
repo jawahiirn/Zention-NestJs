@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
-import { EntityManager, In } from "typeorm";
-import { inLockedWorkspace } from "../workspaces/access.js";
+import { EntityManager, In, MoreThan } from "typeorm";
+import { inLockedWorkspace, memberOf } from "../workspaces/access.js";
 import { Workspace } from "../workspaces/workspace.entity.js";
 import { merge, type Row } from "./merge.js";
 import { isValid, namesRow, type Op } from "./op.js";
@@ -9,6 +9,16 @@ import { StoredRow } from "./row.entity.js";
 export type Result =
   | { opId: string; status: "ok" }
   | { opId: string; status: "refused"; code: "invalid"; row: Row | null };
+
+/** The most rows of one collection in one answer. */
+const PAGE = 500;
+
+/** What changed in one collection. `next` is the cursor to send next time, at once if `more`. */
+export interface Changes {
+  rows: Row[];
+  next: string;
+  more: boolean;
+}
 
 @Injectable()
 export class SyncService {
@@ -39,6 +49,29 @@ export class SyncService {
       await this.save(db, workspaceId, [...changed.values()]);
       return results;
     });
+  }
+
+  /**
+   * The rows that changed after each cursor, the oldest change first.
+   *
+   * Needs no lock. `push` holds the workspace until its positions are saved, so a position that can
+   * be read here never has an earlier one still on its way, and a cursor cannot pass over a change.
+   */
+  async pull(userId: string, workspaceId: string, cursors: Record<string, string | null>) {
+    await memberOf(this.db, workspaceId, userId);
+    const collections: Record<string, Changes> = {};
+    for (const [collection, cursor] of Object.entries(cursors)) {
+      const stored = await this.db.find(StoredRow, {
+        where: { workspaceId, collection, position: MoreThan(Number(cursor ?? 0)) },
+        order: { position: "ASC" },
+        // One more than we send, to know whether there is more.
+        take: PAGE + 1,
+      });
+      const page = stored.slice(0, PAGE);
+      const next = String(page.at(-1)?.position ?? cursor ?? 0);
+      collections[collection] = { rows: page.map(({ row }) => row), next, more: stored.length > PAGE };
+    }
+    return collections;
   }
 
   /** The rows these ops are about, as they are now. */

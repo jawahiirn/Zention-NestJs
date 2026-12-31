@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Caller } from "../auth/access-tokens.js";
 import { CurrentCaller } from "../auth/auth.guard.js";
 import { parse } from "../http/parse.js";
+import { isCollection } from "./op.js";
 import { SyncService } from "./sync.service.js";
 
 const push = z.object({
@@ -17,6 +18,15 @@ const push = z.object({
   ),
 });
 
+/** For each collection the device asks about, how far it has got. `null` means from the start. */
+const pull = z.object({
+  cursors: z.record(
+    z.string().refine(isCollection, "Not a collection name"),
+    // Always a `next` we handed out. At most 15 digits, so it stays an exact number.
+    z.string().regex(/^\d{1,15}$/, "Not a cursor").nullable(),
+  ),
+});
+
 @Controller("v1/workspaces/:ws/sync")
 export class SyncController {
   constructor(private readonly sync: SyncService) {}
@@ -25,5 +35,11 @@ export class SyncController {
   @HttpCode(200)
   async push(@CurrentCaller() caller: Caller, @Param("ws") ws: string, @Body() body: unknown) {
     return { results: await this.sync.push(caller.userId, ws, parse(push, body).ops) };
+  }
+
+  @Post("pull")
+  @HttpCode(200)
+  async pull(@CurrentCaller() caller: Caller, @Param("ws") ws: string, @Body() body: unknown) {
+    return { collections: await this.sync.pull(caller.userId, ws, parse(pull, body).cursors) };
   }
 }
