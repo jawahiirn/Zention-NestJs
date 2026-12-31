@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { EntityManager, MoreThan } from "typeorm";
+import { AccessLost } from "../access/access-lost.js";
 import { ApiError } from "../http/api-error.js";
 import { isUuid } from "../http/parse.js";
 import { inLockedWorkspace, memberOf, needRole } from "./access.js";
@@ -13,7 +14,10 @@ export type WorkspaceFields = Pick<Workspace, "name" | "icon" | "iconColor">;
 
 @Injectable()
 export class WorkspacesService {
-  constructor(private readonly db: EntityManager) {}
+  constructor(
+    private readonly db: EntityManager,
+    private readonly accessLost: AccessLost,
+  ) {}
 
   /** Makes the workspace and its first owner together, so none is ever without one. */
   create(userId: string, fields: Partial<WorkspaceFields>): Promise<Workspace> {
@@ -31,12 +35,13 @@ export class WorkspacesService {
   }
 
   /** Hides the workspace from everyone. `name` must match, so that nobody deletes the wrong one. */
-  delete(userId: string, id: string, name: string): Promise<void> {
-    return inLockedWorkspace(this.db, id, userId, async (db, caller) => {
+  async delete(userId: string, id: string, name: string): Promise<void> {
+    await inLockedWorkspace(this.db, id, userId, async (db, caller) => {
       needRole(caller, "OWNER");
       const { affected } = await db.update(Workspace, { id, name }, { deletedAt: new Date() });
       if (!affected) throw new ApiError("conflict", "The name does not match. Nothing was deleted.");
     });
+    this.accessLost.tell((one) => one.workspaceId === id);
   }
 
   /** What this person, as an owner, can still bring back. The last deleted one comes first. */

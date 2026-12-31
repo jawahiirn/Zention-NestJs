@@ -7,6 +7,7 @@ import WebSocket from "ws";
 import { Doc } from "yjs";
 import { TextService } from "../src/text/text.service.js";
 import { startApp } from "./support/app.js";
+import { Browser } from "./support/browser.js";
 import { person, workspaceWith, type Person } from "./support/workspace.js";
 
 let app: NestExpressApplication;
@@ -45,16 +46,20 @@ function open(name: string, token: string, url = address) {
   const answers: unknown[] = [];
   const heard: string[] = [];
   let refused = "";
+  let closed = false;
   const provider = new HocuspocusProvider({
     name, document, token, websocketProvider: socket,
     onStateless: ({ payload }) => void (payload.startsWith("{") ? answers.push(JSON.parse(payload)) : heard.push(payload)),
     onAuthenticationFailed: ({ reason }) => (refused = reason),
+    onClose: () => (closed = true),
   });
   provider.attach();
   const close = () => { provider.destroy(); socket.destroy(); };
   opened.push(close);
   return {
     heard,
+    isClosed: () => closed,
+    closed: () => vi.waitUntil(() => closed, { timeout: 5000 }),
     close,
     text: () => document.getText("content"),
     refused: () => vi.waitUntil(() => refused, { timeout: 5000 }),
@@ -121,6 +126,28 @@ test("listening devices hear when rows change, members only", async () => {
   await push("0mjr3k2a1-0002-aaaaaaaa");
   await vi.waitFor(() => expect(phone.heard).toEqual(["changed", "changed"]));
   expect(await open(`${workspace}/_changes`, await ticketOf(eve)).refused()).toBe("not_a_member");
+});
+
+test("open documents close when access ends, and only those", async () => {
+  const bob = await person(app, "bob");
+  const { id, path, idOf } = await workspaceWith(app, [[ada, "OWNER"], [bob, "MEMBER"]]);
+  const changes = `${id}/_changes`;
+  const stays = open(changes, await ticketOf(ada));
+  const removed = open(changes, await ticketOf(bob));
+  await Promise.all([stays.synced(), removed.synced()]);
+  await ada.send("delete", `${path}/members/${await idOf(bob)}`);
+  await removed.closed();
+
+  const phone = new Browser(app);
+  await phone.signIn("ada", "ada@example.com");
+  const signedOut = open(changes, await ticketOf(phone as Person));
+  await signedOut.synced();
+  await phone.send("post", "/v1/auth/sign-out");
+  await signedOut.closed();
+  expect(stays.isClosed()).toBe(false);
+
+  await ada.send("delete", path, { name: "Shared" });
+  await stays.closed();
 });
 
 test("text is saved when the server stops", async () => {
