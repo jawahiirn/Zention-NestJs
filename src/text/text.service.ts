@@ -4,7 +4,7 @@ import { SessionsService } from "../auth/sessions.service.js";
 import { StoredRow } from "../sync/row.entity.js";
 import { memberOf } from "../workspaces/access.js";
 import { StoredDoc } from "./doc.entity.js";
-import { docName } from "./doc-name.js";
+import { changesOf, docName } from "./doc-name.js";
 
 /** Hocuspocus sends `reason` to the device. */
 const refuse = (reason: "signed_out" | "not_a_member" | "unknown_row") => Object.assign(new Error(reason), { reason });
@@ -23,12 +23,13 @@ export class TextService {
       throw refuse("signed_out");
     });
     const doc = docName(name);
-    if (!doc) throw refuse("unknown_row");
-    await memberOf(this.db, doc.workspaceId, caller.userId).catch(() => {
+    const workspaceId = doc?.workspaceId ?? changesOf(name);
+    if (!workspaceId) throw refuse("unknown_row");
+    await memberOf(this.db, workspaceId, caller.userId).catch(() => {
       throw refuse("not_a_member");
     });
     // A page made offline: the device sends its rows and tries again.
-    if (!(await this.db.existsBy(StoredRow, doc))) throw refuse("unknown_row");
+    if (doc && !(await this.db.existsBy(StoredRow, doc))) throw refuse("unknown_row");
     return caller;
   }
 

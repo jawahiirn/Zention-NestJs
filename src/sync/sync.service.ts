@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { EntityManager, In, MoreThan } from "typeorm";
+import { TextServer } from "../text/text.server.js";
 import { inLockedWorkspace, memberOf } from "../workspaces/access.js";
 import { Workspace } from "../workspaces/workspace.entity.js";
 import { merge, type Row } from "./merge.js";
@@ -22,7 +23,10 @@ export interface Changes {
 
 @Injectable()
 export class SyncService {
-  constructor(private readonly db: EntityManager) {}
+  constructor(
+    private readonly db: EntityManager,
+    private readonly text: TextServer,
+  ) {}
 
   /**
    * Applies changes in the order sent: all of them are saved together, or none is.
@@ -30,8 +34,9 @@ export class SyncService {
    * The lock makes devices wait for each other. Without it two changes to one row could undo each
    * other, and a later position could become visible first, so that a device skips a change.
    */
-  push(userId: string, workspaceId: string, ops: Op[]): Promise<Result[]> {
-    return inLockedWorkspace(this.db, workspaceId, userId, async (db) => {
+  async push(userId: string, workspaceId: string, ops: Op[]): Promise<Result[]> {
+    let rowsChanged = false;
+    const results = await inLockedWorkspace(this.db, workspaceId, userId, async (db) => {
       const rows = await this.load(db, workspaceId, ops);
       const changed = new Map<string, Omit<StoredRow, "position">>();
       const results = ops.map((op): Result => {
@@ -47,8 +52,12 @@ export class SyncService {
         return { opId, status: "ok" };
       });
       await this.save(db, workspaceId, [...changed.values()]);
+      rowsChanged = changed.size > 0;
       return results;
     });
+    // Only now can a device that hears this read the new rows.
+    if (rowsChanged) this.text.rowsChanged(workspaceId);
+    return results;
   }
 
   /**
