@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { INestApplication } from "@nestjs/common";
 import { DataSource } from "typeorm";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { Row } from "../src/sync/merge.js";
 import type { Op } from "../src/sync/op.js";
 import { StoredRow } from "../src/sync/row.entity.js";
@@ -32,15 +32,17 @@ const op = (fields: Op["fields"], more: Partial<Op> = {}): Op => ({
   opId: randomUUID(), collection: "notes.items", key: randomUUID(), at: stamp(0), fields, ...more,
 });
 
-interface ServerCase { name: string; ops: Op[]; results: Result[]; after: { collection: string; row: Row }[] }
+interface ServerCase { name: string; serverTime?: number; ops: Op[]; results: Result[]; after: { collection: string; row: Row }[] }
 const cases: ServerCase[] = JSON.parse(readFileSync("test/sync-cases.json", "utf8")).server;
-const later = ["clock_ahead", "gone", "would_loop"]; // refusals that are parts of their own
+const later = ["gone", "would_loop"]; // refusals that are parts of their own
 
 describe("the contract's server cases", () => {
   const ready = cases.filter(({ results }) => !results.some((one) => "code" in one && later.includes(one.code)));
-  test.each(ready)("$name", async ({ ops, results, after }) => {
+  test.each(ready)("$name", async ({ serverTime, ops, results, after }) => {
     const { id, path } = await team();
+    const clock = serverTime ? vi.spyOn(Date, "now").mockReturnValue(serverTime) : null;
     expect((await push(ada, path, ops)).body).toEqual({ results });
+    clock?.mockRestore();
     expect((await stored(id)).map(({ collection, row }) => ({ collection, row }))).toEqual(after);
   });
 });
@@ -108,4 +110,24 @@ test("an unreadable request changes nothing", async () => {
     expect((await push(ada, path, ops)).body.error.code).toBe("invalid_request");
   }
   expect(await stored(id)).toEqual([]);
+});
+
+test("a stamp up to five minutes ahead counts, more does not", async () => {
+  const { path } = await team();
+  const at = (ahead: number) => `${(Date.now() + ahead).toString(36).padStart(9, "0")}-0000-aaaaaaaa`;
+  const ops = [op({ title: "A" }, { at: at(4 * 60_000) }), op({ title: "B" }, { at: at(6 * 60_000) })];
+  const { body } = await push(ada, path, ops);
+  expect(body.results.map((one: Result) => ("code" in one ? one.code : one.status))).toEqual(["ok", "clock_ahead"]);
+});
+
+test("takes 200 ops of up to 64 KB, and 1 MB in one request", async () => {
+  const { id, path } = await team();
+  const many = Array.from({ length: 201 }, () => op({ x: 1 }));
+  expect((await push(ada, path, many)).body.error.code).toBe("too_large");
+  expect((await push(ada, path, [op({ text: "x".repeat(2 ** 20) })])).body.error.code).toBe("too_large");
+  const big = op({ text: "x".repeat(64 * 1024) });
+  const fair = Array.from({ length: 10 }, () => op({ text: "x".repeat(60_000) }));
+  const { body } = await push(ada, path, [big, ...fair]);
+  expect(body.results.map((one: Result) => ("code" in one ? one.code : one.status))).toEqual(["invalid", ...fair.map(() => "ok")]);
+  expect(await stored(id)).toHaveLength(10);
 });

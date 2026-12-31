@@ -45,7 +45,7 @@ test("an unknown address, an unreadable body and a too large one have it too", a
   expect(unknown.body.error.code).toBe("not_found");
   const json = (body: string) => http().post("/body").set("Content-Type", "application/json").send(body);
   expect((await json("{").expect(400)).body.error.code).toBe("invalid_request");
-  expect((await json(`"${"x".repeat(200_000)}"`).expect(413)).body.error.code).toBe("too_large");
+  expect((await json(`"${"x".repeat(2_000_000)}"`).expect(413)).body.error.code).toBe("too_large");
 });
 
 test("a crash is logged but not explained to the device", async () => {
