@@ -5,11 +5,14 @@ import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, type WebSocket } from "ws";
 import { applyUpdate, encodeStateAsUpdate } from "yjs";
+import { AccessLost, type Holder } from "../access/access-lost.js";
 import { changesOf } from "./doc-name.js";
 import { TextService } from "./text.service.js";
 
 /** The most one document may hold (section 5 of the contract). */
 export const DOC_BYTES = 5 * 1024 * 1024;
+
+const CLOSED = { code: 4403, reason: "access_lost" };
 
 /** Page text, synced with Hocuspocus over a WebSocket at `/v1/text`. */
 @Injectable()
@@ -24,7 +27,11 @@ export class TextServer implements OnApplicationBootstrap, OnModuleDestroy {
       const caller = await this.text.open(token, documentName);
       // Only we speak there, so nothing a device writes to it is kept.
       if (changesOf(documentName)) connectionConfig.readOnly = true;
-      return caller;
+      return { ...caller, ticket: token };
+    },
+    // Asked again: access may have been lost while the document was loading.
+    connected: async ({ context, documentName, connection }) => {
+      await this.text.open(context.ticket, documentName).catch(() => connection.close(CLOSED));
     },
     onLoadDocument: async ({ document, documentName }) => {
       if (changesOf(documentName)) return;
@@ -59,7 +66,10 @@ export class TextServer implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     private readonly http: HttpAdapterHost,
     private readonly text: TextService,
-  ) {}
+    accessLost: AccessLost,
+  ) {
+    accessLost.listen((lost) => this.close(lost));
+  }
 
   /** Devices that are listening pull the rows. */
   rowsChanged(workspaceId: string) {
@@ -75,6 +85,15 @@ export class TextServer implements OnApplicationBootstrap, OnModuleDestroy {
   async onModuleDestroy() {
     await this.hocuspocus.destroy();
     for (const socket of this.sockets.clients) socket.terminate();
+  }
+
+  private close(lost: (holder: Holder) => boolean) {
+    for (const document of this.hocuspocus.documents.values()) {
+      const workspaceId = document.name.split("/")[0]!;
+      for (const connection of document.getConnections()) {
+        if (lost({ ...connection.context, workspaceId })) connection.close(CLOSED);
+      }
+    }
   }
 
   private upgrade(request: IncomingMessage, socket: Duplex, head: Buffer) {

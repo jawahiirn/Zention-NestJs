@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { LessThan, MoreThan, Not, Repository, type EntityManager } from "typeorm";
+import { AccessLost } from "../access/access-lost.js";
 import { CONFIG, type Config } from "../config.js";
 import { ApiError } from "../http/api-error.js";
 import { AccessTokens, type Caller } from "./access-tokens.js";
@@ -25,6 +26,7 @@ export class SessionsService {
     @InjectRepository(Session) private readonly sessions: Repository<Session>,
     private readonly accessTokens: AccessTokens,
     private readonly socketTickets: SocketTickets,
+    private readonly accessLost: AccessLost,
   ) {
     this.refreshKey = keyFor(config.authSecret, "refresh token");
   }
@@ -46,14 +48,20 @@ export class SessionsService {
   async renew(token: string | undefined): Promise<Tokens> {
     const id = token && sessionIdOf(token);
     const renewed = id && (await this.sessions.manager.transaction((db) => this.replace(db, id, token)));
-    if (!renewed) throw new ApiError("signed_out", "Please sign in.");
+    if (!renewed) {
+      // The session may just have ended, because an old token came back.
+      if (id && !(await this.sessions.existsBy({ id }))) this.ended(id);
+      throw new ApiError("signed_out", "Please sign in.");
+    }
     return { access: await this.accessTokens.issue(renewed.caller), refresh: renewed.refresh };
   }
 
   /** Ends the session a refresh token belongs to. An old token will do: that would end it anyway. */
   async signOut(token: string | undefined) {
     const id = token && sessionIdOf(token);
-    if (id) await this.sessions.delete(id);
+    if (!id) return;
+    await this.sessions.delete(id);
+    this.ended(id);
   }
 
   /** The person's signed-in devices, the last used one first. */
@@ -77,17 +85,23 @@ export class SessionsService {
     // Someone else's session is "not found" too, so ids cannot be probed.
     const { affected } = isSessionId(id) ? await this.sessions.delete({ id, userId: caller.userId }) : { affected: 0 };
     if (!affected) throw new ApiError("not_found", "That device is not signed in.");
+    this.ended(id);
   }
 
   async endOthers(caller: Caller) {
     await this.mustBeOpen(caller);
     await this.sessions.delete({ userId: caller.userId, id: Not(caller.sessionId) });
+    this.accessLost.tell((one) => one.userId === caller.userId && one.sessionId !== caller.sessionId);
   }
 
   /** Only a session that has not ended gets a ticket for the live connection. */
   async ticketFor(caller: Caller) {
     await this.mustBeOpen(caller);
     return this.socketTickets.issue(caller);
+  }
+
+  private ended(sessionId: string) {
+    this.accessLost.tell((one) => one.sessionId === sessionId);
   }
 
   /** Who a ticket belongs to, as long as that session has not ended. */
