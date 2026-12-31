@@ -90,6 +90,13 @@ export class SessionsService {
     return this.socketTickets.issue(caller);
   }
 
+  /** Who a ticket belongs to, as long as that session has not ended. */
+  async holderOf(ticket: string): Promise<Caller> {
+    const caller = await this.socketTickets.read(ticket);
+    await this.mustBeOpen(caller);
+    return caller;
+  }
+
   /**
    * An access token works for up to 10 minutes after its session ended. That is accepted elsewhere,
    * but not here: a device that was thrown out must not throw out the others.
