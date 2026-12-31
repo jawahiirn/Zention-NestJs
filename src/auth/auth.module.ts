@@ -25,6 +25,7 @@ import { SocketTickets } from "./socket-tickets.js";
     }),
   ],
   controllers: [AuthController, MeController],
+  exports: [SessionsService],
   providers: [
     Google,
     googleKeys,
