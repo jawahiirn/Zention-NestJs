@@ -3,12 +3,12 @@ import { EntityManager, In, MoreThan } from "typeorm";
 import { inLockedWorkspace, memberOf } from "../workspaces/access.js";
 import { Workspace } from "../workspaces/workspace.entity.js";
 import { merge, type Row } from "./merge.js";
-import { isValid, namesRow, type Op } from "./op.js";
+import { isAhead, isValid, namesRow, type Op } from "./op.js";
 import { StoredRow } from "./row.entity.js";
 
 export type Result =
   | { opId: string; status: "ok" }
-  | { opId: string; status: "refused"; code: "invalid"; row: Row | null };
+  | { opId: string; status: "refused"; code: "invalid" | "clock_ahead"; row: Row | null };
 
 /** The most rows of one collection in one answer. */
 const PAGE = 500;
@@ -39,6 +39,7 @@ export class SyncService {
         const current = rows.get(idOf(op)) ?? null;
         // The device replaces its copy with this row, so it must be the real one.
         if (!isValid(op)) return { opId, status: "refused", code: "invalid", row: current };
+        if (isAhead(op, Date.now())) return { opId, status: "refused", code: "clock_ahead", row: current };
         const row = merge(current, op);
         if (row !== current) {
           rows.set(idOf(op), row);

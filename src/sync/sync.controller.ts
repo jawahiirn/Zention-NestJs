@@ -2,9 +2,13 @@ import { Body, Controller, HttpCode, Param, Post } from "@nestjs/common";
 import { z } from "zod";
 import type { Caller } from "../auth/access-tokens.js";
 import { CurrentCaller } from "../auth/auth.guard.js";
+import { ApiError } from "../http/api-error.js";
 import { parse } from "../http/parse.js";
 import { isCollection } from "./op.js";
 import { SyncService } from "./sync.service.js";
+
+/** The most ops in one request (section 4.1 of the contract). */
+const BATCH = 200;
 
 const push = z.object({
   ops: z.array(
@@ -34,7 +38,9 @@ export class SyncController {
   @Post("push")
   @HttpCode(200)
   async push(@CurrentCaller() caller: Caller, @Param("ws") ws: string, @Body() body: unknown) {
-    return { results: await this.sync.push(caller.userId, ws, parse(push, body).ops) };
+    const { ops } = parse(push, body);
+    if (ops.length > BATCH) throw new ApiError("too_large", `Send at most ${BATCH} changes at a time.`);
+    return { results: await this.sync.push(caller.userId, ws, ops) };
   }
 
   @Post("pull")

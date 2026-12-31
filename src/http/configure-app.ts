@@ -18,4 +18,6 @@ export function configureApp(app: NestExpressApplication, proxies = 0) {
     response.setHeader("X-Server-Time", Date.now());
     next();
   });
+  // Nest would stop at 100 KB. The contract allows a request of 1 MB.
+  app.useBodyParser("json", { limit: "1mb" });
 }
