@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "nest start --watch --env-file .env",
     "db": "node scripts/dev-db.ts",
+    "backup": "node --env-file-if-exists=.env.backup scripts/backup.ts",
     "start": "node --env-file-if-exists=.env dist/main.js",
     "typecheck": "tsc --noEmit",
     "build": "nest build",
