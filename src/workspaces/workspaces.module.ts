@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
+import { EraseDeleted } from "./erase-deleted.js";
 import { Invitation } from "./invitation.entity.js";
 import { InvitationsController } from "./invitations.controller.js";
 import { InvitationsService } from "./invitations.service.js";
@@ -14,7 +15,7 @@ import { WorkspacesService } from "./workspaces.service.js";
 @Module({
   imports: [TypeOrmModule.forFeature([Workspace, Member, Invitation])],
   controllers: [WorkspacesController, MembersController, InvitationsController, MyInvitationsController],
-  providers: [WorkspacesService, MembersService, InvitationsService],
+  providers: [EraseDeleted, WorkspacesService, MembersService, InvitationsService],
   exports: [WorkspacesService],
 })
 export class WorkspacesModule {}

@@ -4,11 +4,9 @@ import { AccessLost } from "../access/access-lost.js";
 import { ApiError } from "../http/api-error.js";
 import { isUuid } from "../http/parse.js";
 import { inLockedWorkspace, memberOf, needRole } from "./access.js";
+import { RESTORE_MS } from "./erase-deleted.js";
 import { Member } from "./member.entity.js";
 import { notDeleted, publicWorkspace, Workspace } from "./workspace.entity.js";
-
-/** How long an owner can bring back a deleted workspace. */
-const RESTORE_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type WorkspaceFields = Pick<Workspace, "name" | "icon" | "iconColor">;
 
