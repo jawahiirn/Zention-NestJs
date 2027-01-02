@@ -5,6 +5,10 @@ export interface Row {
   [field: string]: unknown;
 }
 
+/** All that is left of a permanently deleted row: its id, so an old device cannot bring it back. */
+export const gone = (id: string) => ({ id, _gone: true }) as unknown as Row;
+export const isGone = (row: Row | null) => row?._gone === true;
+
 /** One edit of one row. All its fields were changed at the same moment, `at`. */
 export interface Change {
   key: string;

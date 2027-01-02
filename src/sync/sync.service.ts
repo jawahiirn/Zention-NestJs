@@ -1,15 +1,16 @@
 import { Injectable } from "@nestjs/common";
 import { EntityManager, In, MoreThan } from "typeorm";
+import { StoredDoc } from "../text/doc.entity.js";
 import { TextServer } from "../text/text.server.js";
 import { inLockedWorkspace, memberOf } from "../workspaces/access.js";
 import { Workspace } from "../workspaces/workspace.entity.js";
-import { merge, type Row } from "./merge.js";
+import { gone, isGone, merge, type Row } from "./merge.js";
 import { isAhead, isValid, namesRow, type Op } from "./op.js";
 import { StoredRow } from "./row.entity.js";
 
 export type Result =
   | { opId: string; status: "ok" }
-  | { opId: string; status: "refused"; code: "invalid" | "clock_ahead"; row: Row | null };
+  | { opId: string; status: "refused"; code: "invalid" | "clock_ahead" | "gone"; row: Row | null };
 
 /** The most rows of one collection in one answer. */
 const PAGE = 500;
@@ -43,6 +44,7 @@ export class SyncService {
         const { opId, collection, key } = op;
         const current = rows.get(idOf(op)) ?? null;
         // The device replaces its copy with this row, so it must be the real one.
+        if (current && isGone(current)) return { opId, status: "refused", code: "gone", row: current };
         if (!isValid(op)) return { opId, status: "refused", code: "invalid", row: current };
         if (isAhead(op, Date.now())) return { opId, status: "refused", code: "clock_ahead", row: current };
         const row = merge(current, op);
@@ -59,6 +61,20 @@ export class SyncService {
     // Only now can a device that hears this read the new rows.
     if (rowsChanged) this.text.rowsChanged(workspaceId);
     return results;
+  }
+
+  /** Erases rows in the trash, and their text, for good. Keys that are not in the trash are left alone. */
+  async purge(userId: string, workspaceId: string, collection: string, keys: string[]): Promise<void> {
+    const erased = await inLockedWorkspace(this.db, workspaceId, userId, async (db) => {
+      const stored = await db.findBy(StoredRow, { workspaceId, collection, key: In(keys) });
+      const trashed = stored.filter(({ row }) => row.deleted === true);
+      await this.save(db, workspaceId, trashed.map(({ key }) => ({ workspaceId, collection, key, row: gone(key) })));
+      if (trashed.length) await db.delete(StoredDoc, { workspaceId, collection, key: In(trashed.map(({ key }) => key)) });
+      return trashed.map(({ key }) => `${workspaceId}/${collection}/${key}`);
+    });
+    if (!erased.length) return;
+    this.text.closeDocuments(erased);
+    this.text.rowsChanged(workspaceId);
   }
 
   /**

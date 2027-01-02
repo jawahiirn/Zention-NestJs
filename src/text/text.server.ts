@@ -76,6 +76,11 @@ export class TextServer implements OnApplicationBootstrap, OnModuleDestroy {
     this.hocuspocus.documents.get(`${workspaceId}/_changes`)?.broadcastStateless("changed");
   }
 
+  /** Their rows are gone, so nothing may be written to them any more. */
+  closeDocuments(names: string[]) {
+    for (const name of names) this.hocuspocus.documents.get(name)?.getConnections().forEach((connection) => connection.close(CLOSED));
+  }
+
   onApplicationBootstrap() {
     const server = this.http.httpAdapter.getHttpServer() as Server;
     server.on("upgrade", (request, socket, head) => this.upgrade(request, socket, head));

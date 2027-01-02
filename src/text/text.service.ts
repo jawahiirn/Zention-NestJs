@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { EntityManager } from "typeorm";
 import { SessionsService } from "../auth/sessions.service.js";
+import { isGone } from "../sync/merge.js";
 import { StoredRow } from "../sync/row.entity.js";
 import { memberOf } from "../workspaces/access.js";
 import { StoredDoc } from "./doc.entity.js";
@@ -8,6 +9,12 @@ import { changesOf, docName } from "./doc-name.js";
 
 /** Hocuspocus sends `reason` to the device. */
 const refuse = (reason: "signed_out" | "not_a_member" | "unknown_row") => Object.assign(new Error(reason), { reason });
+
+/** Whether the row the text belongs to exists and was not permanently deleted. */
+async function alive(db: EntityManager, where: Pick<StoredRow, "workspaceId" | "collection" | "key">, hold = false) {
+  const stored = await db.findOne(StoredRow, { where, ...(hold && { lock: { mode: "pessimistic_read" as const } }) });
+  return stored !== null && !isGone(stored.row);
+}
 
 /** Who may open a page's text, and where it is kept. */
 @Injectable()
@@ -29,7 +36,7 @@ export class TextService {
       throw refuse("not_a_member");
     });
     // A page made offline: the device sends its rows and tries again.
-    if (doc && !(await this.db.existsBy(StoredRow, doc))) throw refuse("unknown_row");
+    if (doc && !(await alive(this.db, doc))) throw refuse("unknown_row");
     return caller;
   }
 
@@ -39,6 +46,10 @@ export class TextService {
   }
 
   async save(name: string, state: Uint8Array) {
-    await this.db.upsert(StoredDoc, { ...docName(name)!, state: Buffer.from(state) }, ["workspaceId", "collection", "key"]);
+    const doc = docName(name)!;
+    await this.db.transaction(async (db) => {
+      // Holding the row makes a purge wait, so text cannot be written back after it was erased.
+      if (await alive(db, doc, true)) await db.upsert(StoredDoc, { ...doc, state: Buffer.from(state) }, ["workspaceId", "collection", "key"]);
+    });
   }
 }

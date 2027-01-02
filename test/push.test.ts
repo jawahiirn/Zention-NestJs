@@ -32,14 +32,15 @@ const op = (fields: Op["fields"], more: Partial<Op> = {}): Op => ({
   opId: randomUUID(), collection: "notes.items", key: randomUUID(), at: stamp(0), fields, ...more,
 });
 
-interface ServerCase { name: string; serverTime?: number; ops: Op[]; results: Result[]; after: { collection: string; row: Row }[] }
+interface ServerCase { name: string; serverTime?: number; before?: { collection: string; row: Row }[]; ops: Op[]; results: Result[]; after: { collection: string; row: Row }[] }
 const cases: ServerCase[] = JSON.parse(readFileSync("test/sync-cases.json", "utf8")).server;
-const later = ["gone", "would_loop"]; // refusals that are parts of their own
+const later = ["would_loop"]; // refusals that are parts of their own
 
 describe("the contract's server cases", () => {
   const ready = cases.filter(({ results }) => !results.some((one) => "code" in one && later.includes(one.code)));
-  test.each(ready)("$name", async ({ serverTime, ops, results, after }) => {
+  test.each(ready)("$name", async ({ serverTime, before = [], ops, results, after }) => {
     const { id, path } = await team();
+    for (const [i, { collection, row }] of before.entries()) await app.get(DataSource).getRepository(StoredRow).insert({ workspaceId: id, collection, key: row.id, row, position: i + 1 } as object);
     const clock = serverTime ? vi.spyOn(Date, "now").mockReturnValue(serverTime) : null;
     expect((await push(ada, path, ops)).body).toEqual({ results });
     clock?.mockRestore();
